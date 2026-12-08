@@ -16,6 +16,9 @@
   <!-- QRCode.js CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
+  <!-- MQTT.js CDN untuk koneksi real-time mandiri di GitHub Pages -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+
   <!-- Canvas Confetti untuk perayaan pemenang di Layar TV -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 
@@ -147,10 +150,13 @@
   <!-- VIEW 1: HALAMAN AWAL (PILIH PERAN - TEMA CERAH)                       -->
   <!-- ===================================================================== -->
   <main id="landingView" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 max-w-6xl mx-auto w-full">
-    <!-- Status Koneksi Cloud -->
-    <div id="connectionBadge" class="mb-6 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">
+    <!-- Status Koneksi Real-Time -->
+    <div id="connectionBadge" class="mb-6 inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">
       <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
       <span id="connText">Menghubungkan ke server real-time...</span>
+      <button id="reconnectServerBtn" class="hidden ml-1 px-2.5 py-0.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold transition">
+        Hubungkan Ulang
+      </button>
     </div>
 
     <!-- Header Hero -->
@@ -297,6 +303,11 @@
           <span id="soundIcon">🔊</span>
           <span id="soundLabel" class="hidden sm:inline">Suara Aktif</span>
         </button>
+
+        <div id="hostNetStatus" class="px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center gap-1.5">
+          <span id="hostNetDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="hostNetLabel">Server Aktif</span>
+        </div>
       </div>
     </header>
 
@@ -510,21 +521,9 @@
   <!-- ===================================================================== -->
   <!-- SCRIPT UTAMA: FIREBASE REAL-TIME, WEB AUDIO API & LOGIKA PERMAINAN    -->
   <!-- ===================================================================== -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore,
-      doc,
-      setDoc,
-      getDoc,
-      updateDoc,
-      onSnapshot,
-      runTransaction,
-      serverTimestamp,
-      deleteField
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
+  <!-- SCRIPT UTAMA: MQTT REAL-TIME MANDIRI, WEB AUDIO API & LOGIKA KUIS     -->
+  <!-- ===================================================================== -->
+  <script>
     // =========================================================================
     // 1. KONFIGURASI PALET WARNA GRUP (CERAH & KONTRAS TINGGI)
     // =========================================================================
@@ -661,48 +660,163 @@
     const sound = new QuizSoundEngine();
 
     // =========================================================================
-    // 3. INISIALISASI FIREBASE & AUTENTIKASI
+    // 3. KONEKSI REAL-TIME MANDIRI (MQTT OVER WSS DENGAN AUTO-FAILOVER)
     // =========================================================================
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'lcc-buzzer-app';
-    let db = null;
-    let auth = null;
-    let currentUser = null;
-    let isFirebaseReady = false;
+    const BROKERS = [
+      { name: 'EMQX Global WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
+      { name: 'HiveMQ Global WSS', url: 'wss://broker.hivemq.com:8884/mqtt' }
+    ];
+    const TOPIC_PREFIX = 'bcc-lomba-2026';
 
-    async function initFirebase() {
+    let mqttClient = null;
+    let isServerConnected = false;
+    let currentBrokerIndex = 0;
+    let activeSubscriptions = new Set();
+
+    function setConnectionStatus(status, labelText) {
       const connDot = document.getElementById('connDot');
       const connText = document.getElementById('connText');
+      const reconnectBtn = document.getElementById('reconnectServerBtn');
+      const hostNetDot = document.getElementById('hostNetDot');
+      const hostNetLabel = document.getElementById('hostNetLabel');
+      const playerFooter = document.getElementById('playerStatusFooter');
 
-      try {
-        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
-          throw new Error('Konfigurasi Firebase tidak ditemukan.');
-        }
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          await signInWithCustomToken(auth, __initial_auth_token);
-        } else {
-          await signInAnonymously(auth);
-        }
-
-        currentUser = auth.currentUser;
-        isFirebaseReady = true;
-
+      if (status === 'connected') {
+        isServerConnected = true;
         connDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-        connText.textContent = 'Terhubung ke Server Real-Time';
-      } catch (err) {
-        console.error('Firebase init error:', err);
+        connText.textContent = labelText || 'Server Aktif (Siap Digunakan)';
+        reconnectBtn.classList.add('hidden');
+
+        if (hostNetDot && hostNetLabel) {
+          hostNetDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          hostNetLabel.textContent = 'Server Aktif';
+        }
+        if (playerFooter) {
+          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Terhubung ke Panggung TV`;
+        }
+      } else if (status === 'connecting') {
+        isServerConnected = false;
+        connDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse';
+        connText.textContent = labelText || 'Menghubungkan ke server real-time...';
+        reconnectBtn.classList.add('hidden');
+
+        if (hostNetDot && hostNetLabel) {
+          hostNetDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+          hostNetLabel.textContent = 'Menyambungkan...';
+        }
+      } else {
+        isServerConnected = false;
         connDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-        connText.textContent = 'Mode Offline / Simulasi Lokal Aktif';
+        connText.textContent = labelText || 'Koneksi terputus. Periksa internet Anda.';
+        reconnectBtn.classList.remove('hidden');
+
+        if (hostNetDot && hostNetLabel) {
+          hostNetDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          hostNetLabel.textContent = 'Terputus';
+        }
+        if (playerFooter) {
+          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Menyambungkan ulang...`;
+        }
       }
     }
 
-    // Helper Firestore Path sesuai aturan keamanan (Artifacts Public Data)
-    function getRoomDocRef(roomCode) {
-      return doc(db, 'artifacts', appId, 'public', 'data', 'lcc_rooms', roomCode.toUpperCase());
+    function connectMqttBroker(brokerIdx = 0) {
+      if (typeof mqtt === 'undefined') {
+        setConnectionStatus('error', 'Library MQTT gagal dimuat. Muat ulang halaman.');
+        return;
+      }
+
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (e) {}
+        mqttClient = null;
+      }
+
+      currentBrokerIndex = brokerIdx % BROKERS.length;
+      const broker = BROKERS[currentBrokerIndex];
+      setConnectionStatus('connecting', `Menghubungkan ke ${broker.name}...`);
+
+      const clientId = 'bcc_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now().toString(36);
+      let didConnect = false;
+
+      // Failover otomatis ke broker cadangan jika broker utama lambat > 4 detik
+      const failoverTimer = setTimeout(() => {
+        if (!didConnect) {
+          console.warn(`Broker ${broker.name} lambat (>4 dtk), beralih ke broker cadangan...`);
+          connectMqttBroker(currentBrokerIndex + 1);
+        }
+      }, 4200);
+
+      try {
+        mqttClient = mqtt.connect(broker.url, {
+          clientId,
+          clean: true,
+          connectTimeout: 4000,
+          reconnectPeriod: 2500,
+          keepalive: 25
+        });
+
+        mqttClient.on('connect', () => {
+          didConnect = true;
+          clearTimeout(failoverTimer);
+          setConnectionStatus('connected', `Server Aktif (${broker.name})`);
+
+          // Subscribe ulang semua topik aktif saat reconnect
+          activeSubscriptions.forEach((topic) => {
+            mqttClient.subscribe(topic, { qos: 1 });
+          });
+
+          // Jika Host sedang membuka ruangan, siarkan ulang state terbaru
+          if (activeView === 'host' && hostRoomState && hostRoomState.roomCode) {
+            publishHostRoomState();
+          }
+          // Jika Peserta sedang di ruangan, kirim ulang sinyal JOIN agar terdaftar di Host
+          if (activeView === 'player' && currentRoomCode && myTeamId) {
+            sendPlayerCommand('JOIN', {});
+          }
+        });
+
+        mqttClient.on('message', (topic, payloadBuffer) => {
+          try {
+            const msg = JSON.parse(payloadBuffer.toString());
+            handleIncomingMqttMessage(topic, msg);
+          } catch (err) {
+            console.error('Gagal mem-parsing pesan MQTT:', err);
+          }
+        });
+
+        mqttClient.on('offline', () => {
+          if (didConnect) setConnectionStatus('error', 'Koneksi terputus — mencoba menyambung...');
+        });
+
+        mqttClient.on('error', (err) => {
+          console.error('MQTT error:', err);
+        });
+      } catch (err) {
+        clearTimeout(failoverTimer);
+        setConnectionStatus('error', 'Gagal terhubung ke server.');
+      }
+    }
+
+    function subscribeTopic(topic) {
+      activeSubscriptions.add(topic);
+      if (mqttClient && isServerConnected) {
+        mqttClient.subscribe(topic, { qos: 1 });
+      }
+    }
+
+    function unsubscribeAllTopics() {
+      if (mqttClient && isServerConnected) {
+        activeSubscriptions.forEach((t) => {
+          try { mqttClient.unsubscribe(t); } catch (e) {}
+        });
+      }
+      activeSubscriptions.clear();
+    }
+
+    function publishMessage(topic, payloadObj, options = { qos: 1, retain: false }) {
+      if (!mqttClient || !isServerConnected) return false;
+      mqttClient.publish(topic, JSON.stringify(payloadObj), options);
+      return true;
     }
 
     // =========================================================================
@@ -761,6 +875,7 @@
     }
 
     function generateRoomCode() {
+      // Tanpa O, 0, I, 1 agar mudah dibaca di Layar TV
       const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       let code = '';
       for (let i = 0; i < 4; i++) {
@@ -769,22 +884,31 @@
       return code;
     }
 
+    function getOrCreateClientTeamId() {
+      let id = sessionStorage.getItem('bcc_team_id');
+      if (!id) {
+        id = 'team_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now().toString(36);
+        sessionStorage.setItem('bcc_team_id', id);
+      }
+      return id;
+    }
+
     // =========================================================================
-    // 5. STATE APLIKASI & NAVIGASI VIEW
+    // 5. STATE APLIKASI & ROUTING PESAN MQTT
     // =========================================================================
     let activeView = 'landing'; // 'landing' | 'host' | 'player' | 'simulation'
     let currentRoomCode = '';
-    let unsubscribeRoom = null;
 
-    // State khusus Host
-    let lastKnownRoundId = 0;
+    // State Host-Authoritative (Layar TV memegang kebenaran tunggal ruangan)
+    let hostRoomState = null;
     let lastKnownWinnerId = null;
 
-    // State khusus Player
-    let myTeamId = '';
+    // State HP Peserta
+    let myTeamId = getOrCreateClientTeamId();
     let myTeamName = '';
     let myTeamColor = TEAM_COLORS[0];
     let lastPlayerRoundCelebrated = -1;
+    let pendingJoinTimeout = null;
 
     function switchView(viewName) {
       activeView = viewName;
@@ -792,6 +916,33 @@
         document.getElementById(id).classList.add('hidden');
       });
       document.getElementById(`${viewName}View`).classList.remove('hidden');
+    }
+
+    function handleIncomingMqttMessage(topic, msg) {
+      if (!currentRoomCode) return;
+      const cmdTopic = `${TOPIC_PREFIX}/${currentRoomCode}/cmd`;
+      const stateTopic = `${TOPIC_PREFIX}/${currentRoomCode}/state`;
+
+      // 1. Jika saya HOST (Layar TV): dengarkan perintah dari HP Peserta di topik /cmd
+      if (activeView === 'host' && topic === cmdTopic && hostRoomState) {
+        processHostCommand(msg);
+      }
+
+      // 2. Jika saya PLAYER (HP Peserta): dengarkan update status ruangan di topik /state
+      if (activeView === 'player' && topic === stateTopic) {
+        if (msg && msg.closed) {
+          showToast('Ruangan telah ditutup oleh Panitia.', 'warning');
+          leavePlayerRoom(false);
+          return;
+        }
+        if (msg && msg.roomCode === currentRoomCode) {
+          if (pendingJoinTimeout) {
+            clearTimeout(pendingJoinTimeout);
+            pendingJoinTimeout = null;
+          }
+          renderPlayerState(msg);
+        }
+      }
     }
 
     // Render pilihan warna di halaman awal
@@ -821,41 +972,119 @@
     }
 
     // =========================================================================
-    // 6. LOGIKA LAYAR TV (HOST / PANITIA)
+    // 6. LOGIKA LAYAR TV (HOST / PANITIA — HOST-AUTHORITATIVE)
     // =========================================================================
-    async function createHostRoom() {
+    function createHostRoom() {
       sound.init();
-      if (!isFirebaseReady || !currentUser) {
-        showToast('Menunggu koneksi server... Silakan coba sesaat lagi atau gunakan Mode Simulasi.', 'warning');
+      if (!isServerConnected) {
+        showToast('Sedang menyambungkan ke server... Coba sesaat lagi.', 'warning');
+        connectMqttBroker(currentBrokerIndex);
         return;
       }
 
       const code = generateRoomCode();
       currentRoomCode = code;
-      lastKnownRoundId = 1;
       lastKnownWinnerId = null;
 
-      const roomRef = getRoomDocRef(code);
-      try {
-        await setDoc(roomRef, {
-          roomCode: code,
-          hostUid: currentUser.uid,
-          status: 'LOCKED', // 'LOCKED' | 'OPEN' | 'WINNER'
-          roundId: 1,
-          openedAtClientMs: Date.now(),
-          winner: null,
-          presses: {},
-          teams: {},
-          createdAt: serverTimestamp()
-        });
+      hostRoomState = {
+        roomCode: code,
+        status: 'LOCKED', // 'LOCKED' | 'OPEN' | 'WINNER'
+        roundId: 1,
+        openedAtHostMs: performance.now(),
+        winner: null,
+        presses: {},
+        teams: {},
+        updatedAt: Date.now()
+      };
 
-        setupHostUI(code);
-        subscribeToHostRoom(code);
-        switchView('host');
-        showToast(`Ruangan ${code} berhasil dibuat!`, 'success');
-      } catch (err) {
-        console.error(err);
-        showToast('Gagal membuat ruangan di server.', 'error');
+      unsubscribeAllTopics();
+      subscribeTopic(`${TOPIC_PREFIX}/${code}/cmd`);
+
+      setupHostUI(code);
+      publishHostRoomState();
+      renderHostRoomState(hostRoomState);
+      switchView('host');
+      showToast(`Ruangan ${code} aktif! Siap dipindai peserta.`, 'success');
+    }
+
+    function publishHostRoomState() {
+      if (!hostRoomState || !currentRoomCode) return;
+      hostRoomState.updatedAt = Date.now();
+      const stateTopic = `${TOPIC_PREFIX}/${currentRoomCode}/state`;
+      publishMessage(stateTopic, hostRoomState, { qos: 1, retain: true });
+    }
+
+    function processHostCommand(cmd) {
+      if (!hostRoomState || !cmd || !cmd.type) return;
+
+      if (cmd.type === 'JOIN') {
+        const { teamId, teamName, colorId } = cmd;
+        if (!teamId || !teamName) return;
+
+        const existingTeam = hostRoomState.teams[teamId];
+        hostRoomState.teams[teamId] = {
+          teamId,
+          teamName: String(teamName).slice(0, 24),
+          colorId: colorId || 'red',
+          score: existingTeam ? existingTeam.score : 0,
+          joinedAt: existingTeam ? existingTeam.joinedAt : Date.now()
+        };
+
+        publishHostRoomState();
+        renderHostRoomState(hostRoomState);
+      } else if (cmd.type === 'LEAVE') {
+        if (cmd.teamId && hostRoomState.teams[cmd.teamId]) {
+          delete hostRoomState.teams[cmd.teamId];
+          publishHostRoomState();
+          renderHostRoomState(hostRoomState);
+        }
+      } else if (cmd.type === 'BUZZ') {
+        // Hanya terima sinyal BUZZ saat ronde terbuka atau sudah ada pemenang di ronde yang sama
+        if (hostRoomState.status === 'LOCKED') return;
+        if (cmd.roundId !== hostRoomState.roundId) return;
+
+        const { teamId, teamName, colorId } = cmd;
+        if (!teamId) return;
+
+        // Pastikan tim terdaftar di papan skor meskipun sinyal JOIN sempat terlewat
+        if (!hostRoomState.teams[teamId]) {
+          hostRoomState.teams[teamId] = {
+            teamId,
+            teamName: String(teamName || 'Grup Peserta').slice(0, 24),
+            colorId: colorId || 'blue',
+            score: 0,
+            joinedAt: Date.now()
+          };
+        }
+
+        // Cegah grup yang sama menekan berkali-kali dalam 1 ronde
+        if (hostRoomState.presses[teamId]) return;
+
+        // Gunakan jam presisi tinggi Host saat paket tiba agar selisih waktu antar HP 100% adil & bebas perbedaan jam HP
+        const hostArrivalMs = performance.now();
+
+        hostRoomState.presses[teamId] = {
+          teamId,
+          teamName: hostRoomState.teams[teamId].teamName,
+          colorId: hostRoomState.teams[teamId].colorId,
+          roundId: hostRoomState.roundId,
+          hostArrivalMs
+        };
+
+        // Penekan pertama secara atomik mengunci status WINNER
+        if (hostRoomState.status === 'OPEN' && !hostRoomState.winner) {
+          hostRoomState.status = 'WINNER';
+          hostRoomState.winner = {
+            teamId,
+            teamName: hostRoomState.teams[teamId].teamName,
+            colorId: hostRoomState.teams[teamId].colorId,
+            roundId: hostRoomState.roundId,
+            hostArrivalMs
+          };
+        }
+
+        publishHostRoomState();
+        renderHostRoomState(hostRoomState);
       }
     }
 
@@ -864,8 +1093,9 @@
       document.getElementById('emptyRoomCodeHint').textContent = code;
       document.getElementById('qrModalRoomCode').textContent = code;
 
-      // Buat QR Code otomatis mengarah ke URL saat ini + ?room=XXXX
-      const joinUrl = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      // Buat QR Code otomatis mengarah ke URL aktif + ?room=XXXX
+      const cleanBaseUrl = window.location.href.split('?')[0].split('#')[0];
+      const joinUrl = `${cleanBaseUrl}?room=${code}`;
       const qrContainer = document.getElementById('qrcodeCanvas');
       qrContainer.innerHTML = '';
       if (typeof QRCode !== 'undefined') {
@@ -883,20 +1113,6 @@
       document.getElementById('copyLinkFromModalBtn').onclick = () => copyTextToClipboard(joinUrl);
     }
 
-    function subscribeToHostRoom(code) {
-      if (unsubscribeRoom) unsubscribeRoom();
-      const roomRef = getRoomDocRef(code);
-
-      unsubscribeRoom = onSnapshot(roomRef, (snap) => {
-        if (!snap.exists()) return;
-        const data = snap.data();
-        renderHostRoomState(data);
-      }, (err) => {
-        console.error('Host listener error:', err);
-        showToast('Koneksi ruangan terputus sementara.', 'error');
-      });
-    }
-
     function renderHostRoomState(data) {
       const roundId = data.roundId || 1;
       document.getElementById('hostRoundBadge').textContent = `Ronde #${roundId}`;
@@ -905,7 +1121,6 @@
       const teamList = Object.values(teamsObj).sort((a, b) => (b.score || 0) - (a.score || 0));
       document.getElementById('hostTeamCount').textContent = `${teamList.length} Grup`;
 
-      // Update Panggung Utama TV (LOCKED / OPEN / WINNER)
       const stageContainer = document.getElementById('tvStageContainer');
       const stageLocked = document.getElementById('stageLocked');
       const stageOpen = document.getElementById('stageOpen');
@@ -923,27 +1138,27 @@
         const w = data.winner;
         const colorObj = TEAM_COLORS.find(c => c.id === w.colorId) || TEAM_COLORS[0];
 
-        stageContainer.className = `flex-1 min-h-[280px] sm:min-h-[340px] rounded-3xl border-4 border-amber-400 bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center p-6 sm:p-10 text-center relative overflow-hidden shadow-2xl shadow-amber-200/70 transition-all duration-300`;
+        stageContainer.className = 'flex-1 min-h-[280px] sm:min-h-[340px] rounded-3xl border-4 border-amber-400 bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center p-6 sm:p-10 text-center relative overflow-hidden shadow-2xl shadow-amber-200/70 transition-all duration-300';
         stageWinner.classList.remove('hidden');
 
         const bannerBox = document.getElementById('winnerBannerBox');
         bannerBox.style.backgroundColor = colorObj.hex;
         document.getElementById('winnerTeamName').textContent = w.teamName;
 
-        // Hitung selisih waktu antar penekan pada ronde aktif
+        // Urutkan penekan berdasarkan waktu tiba di Host
         const pressesObj = data.presses || {};
         const roundPresses = Object.values(pressesObj)
           .filter(p => p.roundId === roundId)
-          .sort((a, b) => (a.clientPerfMs || 0) - (b.clientPerfMs || 0));
+          .sort((a, b) => (a.hostArrivalMs || 0) - (b.hostArrivalMs || 0));
 
-        const firstPressTime = roundPresses.length > 0 ? roundPresses[0].clientPerfMs : (w.clientPerfMs || 0);
-        document.getElementById('winnerSubInfo').textContent = `PERINGKAT #1 • PALING CEPAT MENEKAN BEL!`;
+        const firstPressTime = roundPresses.length > 0 ? roundPresses[0].hostArrivalMs : (w.hostArrivalMs || 0);
+        document.getElementById('winnerSubInfo').textContent = 'PERINGKAT #1 • PALING CEPAT MENEKAN BEL!';
 
-        // Render penekan ke-2, ke-3, dst beserta selisih detik milidetik presisi
+        // Render penekan ke-2, ke-3, dst beserta selisih detik 3 desimal (+0.xxx dtk)
         const runnersContainer = document.getElementById('runnerUpsContainer');
         runnersContainer.innerHTML = '';
         roundPresses.slice(1).forEach((p, idx) => {
-          const diffSec = Math.max(0.001, ((p.clientPerfMs - firstPressTime) / 1000)).toFixed(3);
+          const diffSec = Math.max(0.001, ((p.hostArrivalMs - firstPressTime) / 1000)).toFixed(3);
           const pColor = TEAM_COLORS.find(c => c.id === p.colorId) || TEAM_COLORS[1];
           const pill = document.createElement('div');
           pill.className = 'px-4 py-2 rounded-xl bg-white border-2 border-slate-200 flex items-center gap-2.5 text-xs sm:text-sm font-bold shadow-sm';
@@ -965,13 +1180,11 @@
           }
         }
       } else {
-        // LOCKED
         lastKnownWinnerId = null;
         stageContainer.className = 'flex-1 min-h-[280px] sm:min-h-[340px] rounded-3xl border-2 border-slate-200 bg-white flex flex-col items-center justify-center p-6 sm:p-10 text-center relative overflow-hidden shadow-xl shadow-slate-200/60 transition-all duration-300';
         stageLocked.classList.remove('hidden');
       }
 
-      // Render Papan Skor Grup
       renderHostScoreboard(teamList, data.winner?.teamId);
     }
 
@@ -1024,7 +1237,6 @@
         grid.appendChild(card);
       });
 
-      // Event listener tombol poin & hapus grup
       grid.querySelectorAll('[data-score-team]').forEach(btn => {
         btn.onclick = () => {
           const tid = btn.getAttribute('data-score-team');
@@ -1042,110 +1254,84 @@
       });
     }
 
-    async function hostOpenBuzzer() {
-      if (!currentRoomCode || !isFirebaseReady) return;
+    function hostOpenBuzzer() {
+      if (!hostRoomState) return;
       sound.playOpenChime();
-      const roomRef = getRoomDocRef(currentRoomCode);
-      try {
-        await runTransaction(db, async (tx) => {
-          const snap = await tx.get(roomRef);
-          if (!snap.exists()) return;
-          const nextRound = (snap.data().roundId || 1) + 1;
-          tx.update(roomRef, {
-            status: 'OPEN',
-            roundId: nextRound,
-            winner: null,
-            presses: {}
-          });
-        });
-      } catch (err) {
-        console.error(err);
-      }
+      hostRoomState.status = 'OPEN';
+      hostRoomState.roundId = (hostRoomState.roundId || 1) + 1;
+      hostRoomState.openedAtHostMs = performance.now();
+      hostRoomState.winner = null;
+      hostRoomState.presses = {};
+
+      publishHostRoomState();
+      renderHostRoomState(hostRoomState);
     }
 
-    async function hostResetBuzzer() {
-      if (!currentRoomCode || !isFirebaseReady) return;
-      const roomRef = getRoomDocRef(currentRoomCode);
-      try {
-        await updateDoc(roomRef, {
-          status: 'LOCKED',
-          winner: null,
-          presses: {}
-        });
-      } catch (err) {
-        console.error(err);
-      }
+    function hostResetBuzzer() {
+      if (!hostRoomState) return;
+      hostRoomState.status = 'LOCKED';
+      hostRoomState.winner = null;
+      hostRoomState.presses = {};
+
+      publishHostRoomState();
+      renderHostRoomState(hostRoomState);
     }
 
-    async function updateTeamScore(teamId, delta) {
-      if (!currentRoomCode || !isFirebaseReady) return;
+    function updateTeamScore(teamId, delta) {
+      if (!hostRoomState || !hostRoomState.teams[teamId]) return;
       if (delta > 0) sound.playPointUp();
       else sound.playPointDown();
 
-      const roomRef = getRoomDocRef(currentRoomCode);
-      try {
-        await runTransaction(db, async (tx) => {
-          const snap = await tx.get(roomRef);
-          if (!snap.exists()) return;
-          const teams = snap.data().teams || {};
-          if (!teams[teamId]) return;
-          const newScore = (teams[teamId].score || 0) + delta;
-          tx.update(roomRef, {
-            [`teams.${teamId}.score`]: newScore
-          });
-        });
-      } catch (err) {
-        console.error(err);
-      }
+      hostRoomState.teams[teamId].score = (hostRoomState.teams[teamId].score || 0) + delta;
+      publishHostRoomState();
+      renderHostRoomState(hostRoomState);
     }
 
     async function resetAllTeamScores() {
-      if (!currentRoomCode || !isFirebaseReady) return;
+      if (!hostRoomState) return;
       const ok = await showConfirmModal('Reset Semua Skor?', 'Skor seluruh grup peserta akan dikembalikan menjadi 0.');
       if (!ok) return;
 
-      const roomRef = getRoomDocRef(currentRoomCode);
-      try {
-        await runTransaction(db, async (tx) => {
-          const snap = await tx.get(roomRef);
-          if (!snap.exists()) return;
-          const teams = snap.data().teams || {};
-          const updates = {};
-          Object.keys(teams).forEach(tid => {
-            updates[`teams.${tid}.score`] = 0;
-          });
-          if (Object.keys(updates).length > 0) {
-            tx.update(roomRef, updates);
-          }
-        });
-        showToast('Seluruh skor berhasil direset ke 0.', 'info');
-      } catch (err) {
-        console.error(err);
-      }
+      Object.keys(hostRoomState.teams).forEach((tid) => {
+        hostRoomState.teams[tid].score = 0;
+      });
+      publishHostRoomState();
+      renderHostRoomState(hostRoomState);
+      showToast('Seluruh skor berhasil direset ke 0.', 'info');
     }
 
-    async function removeTeamFromRoom(teamId) {
-      if (!currentRoomCode || !isFirebaseReady) return;
-      const roomRef = getRoomDocRef(currentRoomCode);
-      try {
-        await updateDoc(roomRef, {
-          [`teams.${teamId}`]: deleteField()
-        });
-        showToast('Grup berhasil dihapus.', 'info');
-      } catch (err) {
-        console.error(err);
-      }
+    function removeTeamFromRoom(teamId) {
+      if (!hostRoomState || !hostRoomState.teams[teamId]) return;
+      delete hostRoomState.teams[teamId];
+      publishHostRoomState();
+      renderHostRoomState(hostRoomState);
+      showToast('Grup berhasil dihapus.', 'info');
     }
 
     // =========================================================================
-    // 7. LOGIKA HP PESERTA (TRANSAKSI ATOMIK ANTI-BENTROK)
+    // 7. LOGIKA HP PESERTA (MOBILE-FIRST + SESSION STORAGE)
     // =========================================================================
-    async function joinAsPlayer(e) {
-      e.preventDefault();
+    let currentPlayerRoomState = null;
+
+    function sendPlayerCommand(type, extraData = {}) {
+      if (!currentRoomCode) return false;
+      const cmdTopic = `${TOPIC_PREFIX}/${currentRoomCode}/cmd`;
+      return publishMessage(cmdTopic, {
+        type,
+        teamId: myTeamId,
+        teamName: myTeamName,
+        colorId: myTeamColor.id,
+        ...extraData
+      }, { qos: 1, retain: false });
+    }
+
+    function joinAsPlayer(e) {
+      if (e) e.preventDefault();
       sound.init();
 
-      if (!isFirebaseReady || !currentUser) {
-        showToast('Server sedang menghubungkan, coba tekan masuk sekali lagi.', 'warning');
+      if (!isServerConnected) {
+        showToast('Server sedang menyambungkan, silakan tunggu beberapa detik...', 'warning');
+        connectMqttBroker(currentBrokerIndex);
         return;
       }
 
@@ -1153,42 +1339,56 @@
       const teamName = document.getElementById('inputTeamName').value.trim();
 
       if (code.length !== 4 || !teamName) {
-        showToast('Lengkapi Kode Ruangan (4 huruf/angka) dan Nama Grup.', 'warning');
+        showToast('Lengkapi Kode Ruangan (4 karakter) dan Nama Grup.', 'warning');
         return;
       }
 
-      const roomRef = getRoomDocRef(code);
-      try {
-        const snap = await getDoc(roomRef);
-        if (!snap.exists()) {
-          showToast(`Ruangan "${code}" tidak ditemukan! Periksa kode di Layar TV.`, 'error');
-          return;
+      enterPlayerArena(code, teamName, myTeamColor);
+    }
+
+    function enterPlayerArena(code, teamName, colorObj) {
+      currentRoomCode = code;
+      myTeamName = teamName;
+      myTeamColor = colorObj;
+      lastPlayerRoundCelebrated = -1;
+      currentPlayerRoomState = null;
+
+      // Simpan sesi peserta agar tidak terputus jika browser HP ter-refresh
+      sessionStorage.setItem('bcc_player_session', JSON.stringify({
+        roomCode: code,
+        teamName: teamName,
+        colorId: colorObj.id
+      }));
+
+      unsubscribeAllTopics();
+      subscribeTopic(`${TOPIC_PREFIX}/${code}/state`);
+
+      setupPlayerUI();
+      switchView('player');
+
+      // Kirim sinyal JOIN ke Host
+      sendPlayerCommand('JOIN');
+
+      // Peringatan lembut jika dalam 4.5 detik belum ada respon dari Layar TV
+      if (pendingJoinTimeout) clearTimeout(pendingJoinTimeout);
+      pendingJoinTimeout = setTimeout(() => {
+        if (!currentPlayerRoomState && activeView === 'player') {
+          showToast(`Menunggu Layar TV ruangan "${code}"... Pastikan kode ruangan benar.`, 'warning');
         }
+      }, 4500);
+    }
 
-        currentRoomCode = code;
-        myTeamId = currentUser.uid;
-        myTeamName = teamName;
-        lastPlayerRoundCelebrated = -1;
-
-        // Daftarkan tim ke dokumen ruangan
-        await updateDoc(roomRef, {
-          [`teams.${myTeamId}`]: {
-            teamId: myTeamId,
-            teamName: myTeamName,
-            colorId: myTeamColor.id,
-            score: 0,
-            joinedAt: Date.now()
-          }
-        });
-
-        setupPlayerUI();
-        subscribeToPlayerRoom(code);
-        switchView('player');
-        showToast(`Berhasil bergabung ke Ruangan ${code}!`, 'success');
-      } catch (err) {
-        console.error(err);
-        showToast('Gagal bergabung ke ruangan.', 'error');
+    function leavePlayerRoom(clearSession = true) {
+      if (currentRoomCode && isServerConnected) {
+        sendPlayerCommand('LEAVE');
       }
+      unsubscribeAllTopics();
+      currentRoomCode = '';
+      currentPlayerRoomState = null;
+      if (clearSession) {
+        sessionStorage.removeItem('bcc_player_session');
+      }
+      switchView('landing');
     }
 
     function setupPlayerUI() {
@@ -1197,27 +1397,15 @@
       document.getElementById('playerColorBadge').style.backgroundColor = myTeamColor.hex;
     }
 
-    function subscribeToPlayerRoom(code) {
-      if (unsubscribeRoom) unsubscribeRoom();
-      const roomRef = getRoomDocRef(code);
-
-      unsubscribeRoom = onSnapshot(roomRef, (snap) => {
-        if (!snap.exists()) {
-          showToast('Ruangan telah ditutup oleh Panitia.', 'warning');
-          switchView('landing');
-          return;
-        }
-        renderPlayerState(snap.data());
-      }, (err) => {
-        console.error('Player listener error:', err);
-      });
-    }
-
     function renderPlayerState(data) {
+      currentPlayerRoomState = data;
       const teams = data.teams || {};
       const myData = teams[myTeamId];
       if (myData) {
         document.getElementById('playerScoreDisplay').textContent = myData.score || 0;
+      } else {
+        // Jika Host belum mencatat tim ini (misal Host baru reload), kirim JOIN ulang
+        sendPlayerCommand('JOIN');
       }
 
       const btn = document.getElementById('mobileBuzzerBtn');
@@ -1231,7 +1419,7 @@
         btn.className = 'buzzer-btn w-full h-full min-h-[340px] rounded-[2.25rem] border-b-[12px] flex flex-col items-center justify-center p-6 text-center shadow-2xl shadow-emerald-400/40 relative overflow-hidden bg-gradient-to-b from-emerald-400 to-emerald-600 border-emerald-800 text-white cursor-pointer';
         iconWrap.className = 'w-24 h-24 rounded-full bg-white/25 flex items-center justify-center mb-5 animate-bounce shadow-inner';
         iconWrap.innerHTML = `<svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>`;
-        mainText.textContent = 'TEKAN SEKARANG!';
+        mainText.textContent = 'TEKAN BEL SEKARANG!';
         subText.textContent = 'Sentuh tombol ini secepat mungkin!';
       } else if (data.status === 'WINNER' && data.winner) {
         const isMeWinner = data.winner.teamId === myTeamId;
@@ -1258,10 +1446,10 @@
 
           const pressesObj = data.presses || {};
           const myPress = pressesObj[myTeamId];
-          const firstMs = data.winner.clientPerfMs || 0;
+          const firstMs = data.winner.hostArrivalMs || 0;
           let diffInfo = '';
-          if (myPress && myPress.roundId === roundId && myPress.clientPerfMs >= firstMs) {
-            const diffSec = Math.max(0.001, (myPress.clientPerfMs - firstMs) / 1000).toFixed(3);
+          if (myPress && myPress.roundId === roundId && myPress.hostArrivalMs >= firstMs) {
+            const diffSec = Math.max(0.001, (myPress.hostArrivalMs - firstMs) / 1000).toFixed(3);
             diffInfo = ` (+${diffSec} dtk)`;
           }
           subText.textContent = `Lebih dulu ditekan oleh: ${data.winner.teamName}${diffInfo}`;
@@ -1277,71 +1465,24 @@
       }
     }
 
-    // Eksekusi Penekanan Bel Peserta dengan Transaksi Firestore Atomik
-    async function handlePlayerPressBuzzer() {
-      if (!currentRoomCode || !myTeamId || !isFirebaseReady) return;
+    // Eksekusi Penekanan Bel Peserta via MQTT QoS 1
+    function handlePlayerPressBuzzer() {
+      if (!currentRoomCode || !myTeamId || !isServerConnected) return;
+      if (!currentPlayerRoomState || currentPlayerRoomState.status === 'LOCKED') return;
 
-      // Umpan balik taktil instan di HP
       if (navigator.vibrate) navigator.vibrate(60);
       sound.init();
 
-      const pressTimestampMs = Date.now();
-      const roomRef = getRoomDocRef(currentRoomCode);
-
-      try {
-        await runTransaction(db, async (tx) => {
-          const snap = await tx.get(roomRef);
-          if (!snap.exists()) return;
-          const data = snap.data();
-
-          // Hanya diproses jika status masih OPEN atau sudah WINNER di ronde yang sama (untuk mencatat urutan #2, #3)
-          if (data.status === 'LOCKED') return;
-
-          const currentRound = data.roundId || 1;
-          const existingPresses = data.presses || {};
-
-          // Cegah grup yang sama menekan berkali-kali dalam 1 ronde
-          if (existingPresses[myTeamId] && existingPresses[myTeamId].roundId === currentRound) {
-            return;
-          }
-
-          const pressRecord = {
-            teamId: myTeamId,
-            teamName: myTeamName,
-            colorId: myTeamColor.id,
-            roundId: currentRound,
-            clientPerfMs: pressTimestampMs,
-            serverTime: serverTimestamp()
-          };
-
-          const updates = {
-            [`presses.${myTeamId}`]: pressRecord
-          };
-
-          // Jika belum ada pemenang di ronde ini, kunci tim ini sebagai PEMENANG #1 secara atomik!
-          if (data.status === 'OPEN' && !data.winner) {
-            updates.status = 'WINNER';
-            updates.winner = {
-              teamId: myTeamId,
-              teamName: myTeamName,
-              colorId: myTeamColor.id,
-              roundId: currentRound,
-              clientPerfMs: pressTimestampMs
-            };
-          }
-
-          tx.update(roomRef, updates);
-        });
-      } catch (err) {
-        console.error('Buzzer transaction error:', err);
-      }
+      sendPlayerCommand('BUZZ', {
+        roundId: currentPlayerRoomState.roundId || 1
+      });
     }
 
     // =========================================================================
     // 8. MODE SIMULASI 1 LAYAR (DEMO TV + 3 HP PESERTA - TEMA CERAH)
     // =========================================================================
     const simState = {
-      status: 'LOCKED', // 'LOCKED' | 'OPEN' | 'WINNER'
+      status: 'LOCKED',
       roundId: 1,
       winner: null,
       presses: [],
@@ -1455,7 +1596,6 @@
         });
       }
 
-      // Render Papan Skor Simulasi
       const scoreWrap = document.getElementById('simScoreboard');
       scoreWrap.innerHTML = '';
       simState.teams.forEach(t => {
@@ -1476,7 +1616,6 @@
         btn.onclick = () => simAdjustScore(btn.getAttribute('data-sim-score'), parseInt(btn.getAttribute('data-delta'), 10));
       });
 
-      // Render 3 Simulator HP Peserta
       const phonesWrap = document.getElementById('simPhonesContainer');
       phonesWrap.innerHTML = '';
       simState.teams.forEach(t => {
@@ -1530,10 +1669,11 @@
     }
 
     function bindEvents() {
-      // Tombol Halaman Awal
+      // Tombol Halaman Awal & Reconnect
       document.getElementById('createHostRoomBtn').onclick = createHostRoom;
       document.getElementById('joinPlayerForm').onsubmit = joinAsPlayer;
       document.getElementById('startSimModeBtn').onclick = startSimulationMode;
+      document.getElementById('reconnectServerBtn').onclick = () => connectMqttBroker(currentBrokerIndex + 1);
 
       // Kontrol Layar TV (Host)
       document.getElementById('hostOpenBuzzerBtn').onclick = hostOpenBuzzer;
@@ -1543,9 +1683,14 @@
       document.getElementById('closeQrModalBtn').onclick = () => document.getElementById('qrModal').classList.add('hidden');
 
       document.getElementById('hostBackBtn').onclick = async () => {
-        const ok = await showConfirmModal('Keluar dari Panggung TV?', 'Sesi tampilan host akan ditutup.');
+        const ok = await showConfirmModal('Keluar dari Panggung TV?', 'Sesi ruangan akan ditutup.');
         if (ok) {
-          if (unsubscribeRoom) unsubscribeRoom();
+          if (currentRoomCode && isServerConnected) {
+            publishMessage(`${TOPIC_PREFIX}/${currentRoomCode}/state`, { closed: true }, { qos: 1, retain: false });
+          }
+          unsubscribeAllTopics();
+          hostRoomState = null;
+          currentRoomCode = '';
           switchView('landing');
         }
       };
@@ -1570,7 +1715,7 @@
         document.getElementById('playerSoundToggleBtn').textContent = sound.enabled ? '🔊 Efek Suara HP: ON' : '🔇 Efek Suara HP: OFF';
       };
 
-      // Tombol Bel HP Peserta (Mendukung pointerdown / click untuk respons instan tanpa delay 300ms)
+      // Tombol Bel HP Peserta (pointerdown untuk respons instan tanpa delay 300ms)
       const mobileBuzzerBtn = document.getElementById('mobileBuzzerBtn');
       mobileBuzzerBtn.addEventListener('pointerdown', (e) => {
         if (!mobileBuzzerBtn.disabled) {
@@ -1582,8 +1727,7 @@
       document.getElementById('playerLeaveBtn').onclick = async () => {
         const ok = await showConfirmModal('Keluar dari Ruangan?', 'Anda akan kembali ke halaman utama.');
         if (ok) {
-          if (unsubscribeRoom) unsubscribeRoom();
-          switchView('landing');
+          leavePlayerRoom(true);
         }
       };
 
@@ -1624,14 +1768,26 @@
         inputRoom.value = cleanCode;
         setTimeout(() => document.getElementById('inputTeamName').focus(), 200);
         showToast(`Kode Ruangan ${cleanCode} terisi otomatis! Masukkan Nama Grup Anda.`, 'info');
+      } else {
+        // Pulihkan sesi peserta jika sebelumnya sudah tergabung di tab ini
+        const savedSessionRaw = sessionStorage.getItem('bcc_player_session');
+        if (savedSessionRaw) {
+          try {
+            const saved = JSON.parse(savedSessionRaw);
+            if (saved && saved.roomCode && saved.teamName) {
+              const foundColor = TEAM_COLORS.find(c => c.id === saved.colorId) || TEAM_COLORS[0];
+              enterPlayerArena(saved.roomCode, saved.teamName, foundColor);
+            }
+          } catch (e) {}
+        }
       }
     }
 
     // Jalankan inisialisasi saat halaman siap
-    window.addEventListener('DOMContentLoaded', async () => {
+    window.addEventListener('DOMContentLoaded', () => {
       initColorPicker();
       bindEvents();
-      await initFirebase();
+      connectMqttBroker(0);
     });
   </script>
 </body>
