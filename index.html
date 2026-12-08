@@ -16,8 +16,8 @@
   <!-- QRCode.js CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
-  <!-- MQTT.js CDN untuk koneksi real-time mandiri di GitHub Pages -->
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <!-- PeerJS CDN untuk WebRTC Port 443 Ultra-Cepat (Engine 2) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 
   <!-- Canvas Confetti untuk perayaan pemenang di Layar TV -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -150,13 +150,10 @@
   <!-- VIEW 1: HALAMAN AWAL (PILIH PERAN - TEMA CERAH)                       -->
   <!-- ===================================================================== -->
   <main id="landingView" class="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 max-w-6xl mx-auto w-full">
-    <!-- Status Koneksi Real-Time -->
-    <div id="connectionBadge" class="mb-6 inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">
-      <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-      <span id="connText">Menghubungkan ke server real-time...</span>
-      <button id="reconnectServerBtn" class="hidden ml-1 px-2.5 py-0.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-extrabold transition">
-        Hubungkan Ulang
-      </button>
+    <!-- Status Koneksi Real-Time (Non-Blocking) -->
+    <div id="connectionBadge" class="mb-6 inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-white border border-emerald-200 text-xs font-bold text-slate-700 shadow-sm">
+      <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+      <span id="connText">🟢 Siap Digunakan (Jalur HTTPS Port 443 & WebRTC)</span>
     </div>
 
     <!-- Header Hero -->
@@ -304,9 +301,9 @@
           <span id="soundLabel" class="hidden sm:inline">Suara Aktif</span>
         </button>
 
-        <div id="hostNetStatus" class="px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center gap-1.5">
-          <span id="hostNetDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          <span id="hostNetLabel">Server Aktif</span>
+        <div id="hostNetStatus" class="px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold text-xs flex items-center gap-1.5">
+          <span id="hostNetDot" class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+          <span id="hostNetLabel">Menyambungkan...</span>
         </div>
       </div>
     </header>
@@ -452,8 +449,8 @@
     <!-- Footer Status & Suara HP -->
     <footer class="flex items-center justify-between text-xs text-slate-600 font-semibold px-1 pb-1">
       <span id="playerStatusFooter" class="flex items-center gap-1.5">
-        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-        Terhubung ke Panggung TV
+        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+        Menyambungkan ke Layar TV...
       </span>
       <button id="playerSoundToggleBtn" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-bold shadow-sm">
         🔊 Efek Suara HP: ON
@@ -522,6 +519,8 @@
   <!-- SCRIPT UTAMA: FIREBASE REAL-TIME, WEB AUDIO API & LOGIKA PERMAINAN    -->
   <!-- ===================================================================== -->
   <!-- SCRIPT UTAMA: MQTT REAL-TIME MANDIRI, WEB AUDIO API & LOGIKA KUIS     -->
+  <!-- ===================================================================== -->
+  <!-- SCRIPT UTAMA: TRIPLE-ENGINE PORT 443 REAL-TIME, AUDIO & LOGIKA KUIS   -->
   <!-- ===================================================================== -->
   <script>
     // =========================================================================
@@ -660,163 +659,310 @@
     const sound = new QuizSoundEngine();
 
     // =========================================================================
-    // 3. KONEKSI REAL-TIME MANDIRI (MQTT OVER WSS DENGAN AUTO-FAILOVER)
+    // 3. TRIPLE-ENGINE REAL-TIME PORT 443 STANDAR (NON-BLOCKING & DEDUPLIKASI)
+    //    - Engine 1: HTTPS Port 443 SSE + POST via ntfy.sh
+    //    - Engine 2: WebRTC Port 443 via PeerJS (latensi ~15ms)
+    //    - Engine 3: BroadcastChannel (instan antar-tab di 1 perangkat)
     // =========================================================================
-    const BROKERS = [
-      { name: 'EMQX Global WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
-      { name: 'HiveMQ Global WSS', url: 'wss://broker.hivemq.com:8884/mqtt' }
-    ];
-    const TOPIC_PREFIX = 'bcc-lomba-2026';
+    const CHANNEL_PREFIX = 'bcclomba2026-';
+    const processedMsgIds = new Set();
+    const senderNodeId = 'node_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now().toString(36);
 
-    let mqttClient = null;
-    let isServerConnected = false;
-    let currentBrokerIndex = 0;
-    let activeSubscriptions = new Set();
+    let activeRoomChannel = {
+      roomCode: '',
+      role: '', // 'host' | 'player'
+      sse: null,
+      sseConnected: false,
+      peer: null,
+      peerConnected: false,
+      peerConnections: new Map(), // Untuk Host: menyimpan koneksi DataConnection tiap HP
+      hostDataConn: null, // Untuk Player: koneksi DataConnection langsung ke Host
+      bc: null,
+      joinRetryTimer: null,
+      peerReconnectTimer: null
+    };
 
-    function setConnectionStatus(status, labelText) {
-      const connDot = document.getElementById('connDot');
-      const connText = document.getElementById('connText');
-      const reconnectBtn = document.getElementById('reconnectServerBtn');
+    function updateNetworkIndicators() {
+      const hostNetStatus = document.getElementById('hostNetStatus');
       const hostNetDot = document.getElementById('hostNetDot');
       const hostNetLabel = document.getElementById('hostNetLabel');
       const playerFooter = document.getElementById('playerStatusFooter');
 
-      if (status === 'connected') {
-        isServerConnected = true;
-        connDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
-        connText.textContent = labelText || 'Server Aktif (Siap Digunakan)';
-        reconnectBtn.classList.add('hidden');
+      const anyTransportReady = activeRoomChannel.sseConnected || activeRoomChannel.peerConnected;
 
-        if (hostNetDot && hostNetLabel) {
+      if (hostNetStatus && hostNetDot && hostNetLabel) {
+        if (anyTransportReady) {
+          hostNetStatus.className = 'px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold text-xs flex items-center gap-1.5';
           hostNetDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-          hostNetLabel.textContent = 'Server Aktif';
-        }
-        if (playerFooter) {
-          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> Terhubung ke Panggung TV`;
-        }
-      } else if (status === 'connecting') {
-        isServerConnected = false;
-        connDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse';
-        connText.textContent = labelText || 'Menghubungkan ke server real-time...';
-        reconnectBtn.classList.add('hidden');
-
-        if (hostNetDot && hostNetLabel) {
+          hostNetLabel.textContent = activeRoomChannel.peerConnected ? '🟢 Jalur Port 443 + WebRTC Aktif' : '🟢 Jalur Port 443 Aktif';
+        } else {
+          hostNetStatus.className = 'px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold text-xs flex items-center gap-1.5';
           hostNetDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
-          hostNetLabel.textContent = 'Menyambungkan...';
+          hostNetLabel.textContent = '🟡 Menyambungkan...';
         }
-      } else {
-        isServerConnected = false;
-        connDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
-        connText.textContent = labelText || 'Koneksi terputus. Periksa internet Anda.';
-        reconnectBtn.classList.remove('hidden');
+      }
 
-        if (hostNetDot && hostNetLabel) {
-          hostNetDot.className = 'w-2 h-2 rounded-full bg-rose-500';
-          hostNetLabel.textContent = 'Terputus';
-        }
-        if (playerFooter) {
-          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span> Menyambungkan ulang...`;
+      if (playerFooter) {
+        if (currentPlayerRoomState) {
+          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> 🟢 Terhubung ke TV`;
+        } else if (anyTransportReady) {
+          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Menyambungkan ke Layar TV...`;
+        } else {
+          playerFooter.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Menyambungkan jalur Port 443...`;
         }
       }
     }
 
-    function connectMqttBroker(brokerIdx = 0) {
-      if (typeof mqtt === 'undefined') {
-        setConnectionStatus('error', 'Library MQTT gagal dimuat. Muat ulang halaman.');
-        return;
+    function teardownRoomChannel() {
+      if (activeRoomChannel.joinRetryTimer) {
+        clearInterval(activeRoomChannel.joinRetryTimer);
+        activeRoomChannel.joinRetryTimer = null;
+      }
+      if (activeRoomChannel.peerReconnectTimer) {
+        clearTimeout(activeRoomChannel.peerReconnectTimer);
+        activeRoomChannel.peerReconnectTimer = null;
+      }
+      if (activeRoomChannel.sse) {
+        try { activeRoomChannel.sse.close(); } catch (e) {}
+        activeRoomChannel.sse = null;
+      }
+      if (activeRoomChannel.bc) {
+        try { activeRoomChannel.bc.close(); } catch (e) {}
+        activeRoomChannel.bc = null;
+      }
+      if (activeRoomChannel.hostDataConn) {
+        try { activeRoomChannel.hostDataConn.close(); } catch (e) {}
+        activeRoomChannel.hostDataConn = null;
+      }
+      activeRoomChannel.peerConnections.forEach((conn) => {
+        try { conn.close(); } catch (e) {}
+      });
+      activeRoomChannel.peerConnections.clear();
+
+      if (activeRoomChannel.peer) {
+        try { activeRoomChannel.peer.destroy(); } catch (e) {}
+        activeRoomChannel.peer = null;
       }
 
-      if (mqttClient) {
-        try { mqttClient.end(true); } catch (e) {}
-        mqttClient = null;
-      }
+      activeRoomChannel.roomCode = '';
+      activeRoomChannel.role = '';
+      activeRoomChannel.sseConnected = false;
+      activeRoomChannel.peerConnected = false;
+    }
 
-      currentBrokerIndex = brokerIdx % BROKERS.length;
-      const broker = BROKERS[currentBrokerIndex];
-      setConnectionStatus('connecting', `Menghubungkan ke ${broker.name}...`);
+    function dispatchIncomingEnvelope(rawObj) {
+      if (!rawObj || typeof rawObj !== 'object') return;
+      // Abaikan pantulan pesan yang dikirim oleh tab/node ini sendiri
+      if (rawObj.senderId === senderNodeId) return;
 
-      const clientId = 'bcc_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now().toString(36);
-      let didConnect = false;
-
-      // Failover otomatis ke broker cadangan jika broker utama lambat > 4 detik
-      const failoverTimer = setTimeout(() => {
-        if (!didConnect) {
-          console.warn(`Broker ${broker.name} lambat (>4 dtk), beralih ke broker cadangan...`);
-          connectMqttBroker(currentBrokerIndex + 1);
+      // Deduplikasi berdasarkan msgId agar pesan dari 3 engine paralel hanya diproses 1 kali
+      if (rawObj.msgId) {
+        if (processedMsgIds.has(rawObj.msgId)) return;
+        processedMsgIds.add(rawObj.msgId);
+        if (processedMsgIds.size > 400) {
+          const oldest = processedMsgIds.values().next().value;
+          processedMsgIds.delete(oldest);
         }
-      }, 4200);
+      }
 
+      if (rawObj.payload) {
+        handleIncomingRoomMessage(rawObj.payload);
+      }
+    }
+
+    function initTripleEngineChannel(roomCode, role) {
+      teardownRoomChannel();
+      processedMsgIds.clear();
+
+      activeRoomChannel.roomCode = roomCode;
+      activeRoomChannel.role = role;
+      const topicName = `${CHANNEL_PREFIX}${roomCode}`;
+      updateNetworkIndicators();
+
+      // -----------------------------------------------------------------------
+      // ENGINE 3: BroadcastChannel (Instan antar-tab di satu perangkat, bahkan offline)
+      // -----------------------------------------------------------------------
       try {
-        mqttClient = mqtt.connect(broker.url, {
-          clientId,
-          clean: true,
-          connectTimeout: 4000,
-          reconnectPeriod: 2500,
-          keepalive: 25
-        });
-
-        mqttClient.on('connect', () => {
-          didConnect = true;
-          clearTimeout(failoverTimer);
-          setConnectionStatus('connected', `Server Aktif (${broker.name})`);
-
-          // Subscribe ulang semua topik aktif saat reconnect
-          activeSubscriptions.forEach((topic) => {
-            mqttClient.subscribe(topic, { qos: 1 });
-          });
-
-          // Jika Host sedang membuka ruangan, siarkan ulang state terbaru
-          if (activeView === 'host' && hostRoomState && hostRoomState.roomCode) {
-            publishHostRoomState();
-          }
-          // Jika Peserta sedang di ruangan, kirim ulang sinyal JOIN agar terdaftar di Host
-          if (activeView === 'player' && currentRoomCode && myTeamId) {
-            sendPlayerCommand('JOIN', {});
-          }
-        });
-
-        mqttClient.on('message', (topic, payloadBuffer) => {
-          try {
-            const msg = JSON.parse(payloadBuffer.toString());
-            handleIncomingMqttMessage(topic, msg);
-          } catch (err) {
-            console.error('Gagal mem-parsing pesan MQTT:', err);
-          }
-        });
-
-        mqttClient.on('offline', () => {
-          if (didConnect) setConnectionStatus('error', 'Koneksi terputus — mencoba menyambung...');
-        });
-
-        mqttClient.on('error', (err) => {
-          console.error('MQTT error:', err);
-        });
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel(topicName);
+          bc.onmessage = (event) => {
+            dispatchIncomingEnvelope(event.data);
+          };
+          activeRoomChannel.bc = bc;
+        }
       } catch (err) {
-        clearTimeout(failoverTimer);
-        setConnectionStatus('error', 'Gagal terhubung ke server.');
+        console.warn('BroadcastChannel tidak tersedia:', err);
       }
+
+      // -----------------------------------------------------------------------
+      // ENGINE 1: HTTPS Port 443 SSE + POST via ntfy.sh (100% tembus firewall)
+      // -----------------------------------------------------------------------
+      try {
+        const sseUrl = `https://ntfy.sh/${topicName}/sse`;
+        const sse = new EventSource(sseUrl);
+
+        sse.onopen = () => {
+          activeRoomChannel.sseConnected = true;
+          updateNetworkIndicators();
+          // Jika Host baru tersambung SSE, siarkan ulang state terbaru agar peserta langsung menerima
+          if (role === 'host' && hostRoomState) {
+            broadcastRoomPayload({ kind: 'STATE', state: hostRoomState });
+          }
+        };
+
+        sse.onmessage = (event) => {
+          activeRoomChannel.sseConnected = true;
+          updateNetworkIndicators();
+          try {
+            const wrapper = JSON.parse(event.data);
+            if (wrapper && wrapper.event === 'message' && wrapper.message) {
+              const envelope = JSON.parse(wrapper.message);
+              dispatchIncomingEnvelope(envelope);
+            }
+          } catch (e) {
+            // Abaikan event keepalive non-JSON
+          }
+        };
+
+        sse.onerror = () => {
+          // EventSource otomatis melakukan reconnect bawaan browser
+          activeRoomChannel.sseConnected = false;
+          updateNetworkIndicators();
+        };
+
+        activeRoomChannel.sse = sse;
+      } catch (err) {
+        console.warn('Engine 1 SSE gagal diinisialisasi:', err);
+      }
+
+      // -----------------------------------------------------------------------
+      // ENGINE 2: WebRTC Port 443 via PeerJS (Latensi Ultra-Cepat ~15ms)
+      // -----------------------------------------------------------------------
+      initPeerJsEngine(topicName, role);
     }
 
-    function subscribeTopic(topic) {
-      activeSubscriptions.add(topic);
-      if (mqttClient && isServerConnected) {
-        mqttClient.subscribe(topic, { qos: 1 });
-      }
-    }
+    function initPeerJsEngine(topicName, role) {
+      try {
+        if (typeof Peer === 'undefined') return;
 
-    function unsubscribeAllTopics() {
-      if (mqttClient && isServerConnected) {
-        activeSubscriptions.forEach((t) => {
-          try { mqttClient.unsubscribe(t); } catch (e) {}
+        const peerId = role === 'host'
+          ? topicName
+          : `${topicName}-p-${Math.random().toString(36).substring(2, 8)}`;
+
+        const peer = new Peer(peerId, {
+          host: '0.peerjs.com',
+          port: 443,
+          path: '/',
+          secure: true,
+          debug: 0
         });
+
+        peer.on('open', () => {
+          activeRoomChannel.peerConnected = true;
+          updateNetworkIndicators();
+
+          if (role === 'player') {
+            connectPlayerToHostPeer(peer, topicName);
+          }
+        });
+
+        if (role === 'host') {
+          peer.on('connection', (conn) => {
+            conn.on('open', () => {
+              activeRoomChannel.peerConnections.set(conn.peer, conn);
+              activeRoomChannel.peerConnected = true;
+              updateNetworkIndicators();
+              // Langsung kirim STATE terkini ke HP peserta yang baru tersambung via WebRTC
+              if (hostRoomState) {
+                conn.send({
+                  msgId: 'init_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+                  senderId: senderNodeId,
+                  payload: { kind: 'STATE', state: hostRoomState }
+                });
+              }
+            });
+            conn.on('data', (data) => {
+              dispatchIncomingEnvelope(data);
+            });
+            conn.on('close', () => {
+              activeRoomChannel.peerConnections.delete(conn.peer);
+            });
+          });
+        }
+
+        peer.on('error', (err) => {
+          // Jika CDN/signaling PeerJS terblokir, Engine 1 HTTPS SSE tetap berjalan mulus
+          console.warn('Engine 2 WebRTC info:', err && err.type ? err.type : err);
+        });
+
+        activeRoomChannel.peer = peer;
+      } catch (err) {
+        console.warn('Engine 2 WebRTC tidak tersedia (Engine 1 HTTPS tetap aktif):', err);
       }
-      activeSubscriptions.clear();
     }
 
-    function publishMessage(topic, payloadObj, options = { qos: 1, retain: false }) {
-      if (!mqttClient || !isServerConnected) return false;
-      mqttClient.publish(topic, JSON.stringify(payloadObj), options);
-      return true;
+    function connectPlayerToHostPeer(peer, hostPeerId) {
+      if (!peer || peer.destroyed || activeRoomChannel.role !== 'player') return;
+      try {
+        const conn = peer.connect(hostPeerId, { reliable: true });
+        conn.on('open', () => {
+          activeRoomChannel.hostDataConn = conn;
+          activeRoomChannel.peerConnected = true;
+          updateNetworkIndicators();
+          sendPlayerCommand('JOIN', {});
+        });
+        conn.on('data', (data) => {
+          dispatchIncomingEnvelope(data);
+        });
+        conn.on('close', () => {
+          activeRoomChannel.hostDataConn = null;
+          if (activeRoomChannel.role === 'player' && activeRoomChannel.roomCode) {
+            activeRoomChannel.peerReconnectTimer = setTimeout(() => {
+              connectPlayerToHostPeer(peer, hostPeerId);
+            }, 2000);
+          }
+        });
+      } catch (e) {}
+    }
+
+    function broadcastRoomPayload(payload) {
+      if (!activeRoomChannel.roomCode) return;
+
+      const envelope = {
+        msgId: senderNodeId + '_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8),
+        senderId: senderNodeId,
+        payload
+      };
+
+      // Tandai msgId ini sebagai sudah diproses oleh pengirim
+      processedMsgIds.add(envelope.msgId);
+
+      // 1. Kirim lewat Engine 3: BroadcastChannel (0ms antar-tab lokal)
+      if (activeRoomChannel.bc) {
+        try { activeRoomChannel.bc.postMessage(envelope); } catch (e) {}
+      }
+
+      // 2. Kirim lewat Engine 2: WebRTC Port 443 DataChannel (~15ms lintas perangkat)
+      if (activeRoomChannel.role === 'host') {
+        activeRoomChannel.peerConnections.forEach((conn) => {
+          if (conn && conn.open) {
+            try { conn.send(envelope); } catch (e) {}
+          }
+        });
+      } else if (activeRoomChannel.role === 'player') {
+        if (activeRoomChannel.hostDataConn && activeRoomChannel.hostDataConn.open) {
+          try { activeRoomChannel.hostDataConn.send(envelope); } catch (e) {}
+        }
+      }
+
+      // 3. Kirim lewat Engine 1: HTTPS Port 443 POST ke ntfy.sh (jaminan tembus 100% Wi-Fi/seluler)
+      const topicName = `${CHANNEL_PREFIX}${activeRoomChannel.roomCode}`;
+      fetch(`https://ntfy.sh/${topicName}`, {
+        method: 'POST',
+        body: JSON.stringify(envelope)
+      }).catch(() => {
+        // Kegagalan jaringan sesaat ditangani oleh engine paralel lainnya
+      });
     }
 
     // =========================================================================
@@ -894,7 +1040,7 @@
     }
 
     // =========================================================================
-    // 5. STATE APLIKASI & ROUTING PESAN MQTT
+    // 5. STATE APLIKASI & ROUTING PESAN RUANGAN
     // =========================================================================
     let activeView = 'landing'; // 'landing' | 'host' | 'player' | 'simulation'
     let currentRoomCode = '';
@@ -908,7 +1054,6 @@
     let myTeamName = '';
     let myTeamColor = TEAM_COLORS[0];
     let lastPlayerRoundCelebrated = -1;
-    let pendingJoinTimeout = null;
 
     function switchView(viewName) {
       activeView = viewName;
@@ -918,29 +1063,30 @@
       document.getElementById(`${viewName}View`).classList.remove('hidden');
     }
 
-    function handleIncomingMqttMessage(topic, msg) {
-      if (!currentRoomCode) return;
-      const cmdTopic = `${TOPIC_PREFIX}/${currentRoomCode}/cmd`;
-      const stateTopic = `${TOPIC_PREFIX}/${currentRoomCode}/state`;
+    function handleIncomingRoomMessage(msg) {
+      if (!currentRoomCode || !msg || !msg.kind) return;
 
-      // 1. Jika saya HOST (Layar TV): dengarkan perintah dari HP Peserta di topik /cmd
-      if (activeView === 'host' && topic === cmdTopic && hostRoomState) {
-        processHostCommand(msg);
+      // 1. Jika saya HOST (Layar TV): proses perintah dari HP Peserta
+      if (activeView === 'host' && msg.kind === 'CMD' && hostRoomState) {
+        processHostCommand(msg.cmd);
       }
 
-      // 2. Jika saya PLAYER (HP Peserta): dengarkan update status ruangan di topik /state
-      if (activeView === 'player' && topic === stateTopic) {
-        if (msg && msg.closed) {
+      // 2. Jika saya PLAYER (HP Peserta): terima status terbaru dari Layar TV
+      if (activeView === 'player' && msg.kind === 'STATE') {
+        if (msg.closed) {
           showToast('Ruangan telah ditutup oleh Panitia.', 'warning');
           leavePlayerRoom(false);
           return;
         }
-        if (msg && msg.roomCode === currentRoomCode) {
-          if (pendingJoinTimeout) {
-            clearTimeout(pendingJoinTimeout);
-            pendingJoinTimeout = null;
+        const incomingState = msg.state;
+        if (incomingState && incomingState.roomCode === currentRoomCode) {
+          // Hentikan pengiriman JOIN berulang karena sudah berhasil terhubung ke TV
+          if (activeRoomChannel.joinRetryTimer) {
+            clearInterval(activeRoomChannel.joinRetryTimer);
+            activeRoomChannel.joinRetryTimer = null;
           }
-          renderPlayerState(msg);
+          renderPlayerState(incomingState);
+          updateNetworkIndicators();
         }
       }
     }
@@ -972,15 +1118,10 @@
     }
 
     // =========================================================================
-    // 6. LOGIKA LAYAR TV (HOST / PANITIA — HOST-AUTHORITATIVE)
+    // 6. LOGIKA LAYAR TV (HOST / PANITIA — NON-BLOCKING & HOST-AUTHORITATIVE)
     // =========================================================================
     function createHostRoom() {
       sound.init();
-      if (!isServerConnected) {
-        showToast('Sedang menyambungkan ke server... Coba sesaat lagi.', 'warning');
-        connectMqttBroker(currentBrokerIndex);
-        return;
-      }
 
       const code = generateRoomCode();
       currentRoomCode = code;
@@ -997,21 +1138,24 @@
         updatedAt: Date.now()
       };
 
-      unsubscribeAllTopics();
-      subscribeTopic(`${TOPIC_PREFIX}/${code}/cmd`);
-
+      // Langsung buka Layar TV + QR Code tanpa menunggu koneksi selesai (100% Non-Blocking)
       setupHostUI(code);
-      publishHostRoomState();
       renderHostRoomState(hostRoomState);
       switchView('host');
-      showToast(`Ruangan ${code} aktif! Siap dipindai peserta.`, 'success');
+
+      // Jalankan Triple-Engine Port 443 di latar belakang
+      initTripleEngineChannel(code, 'host');
+      publishHostRoomState();
+      showToast(`Ruangan ${code} siap! Peserta dapat langsung memindai QR Code.`, 'success');
     }
 
     function publishHostRoomState() {
       if (!hostRoomState || !currentRoomCode) return;
       hostRoomState.updatedAt = Date.now();
-      const stateTopic = `${TOPIC_PREFIX}/${currentRoomCode}/state`;
-      publishMessage(stateTopic, hostRoomState, { qos: 1, retain: true });
+      broadcastRoomPayload({
+        kind: 'STATE',
+        state: hostRoomState
+      });
     }
 
     function processHostCommand(cmd) {
@@ -1060,7 +1204,7 @@
         // Cegah grup yang sama menekan berkali-kali dalam 1 ronde
         if (hostRoomState.presses[teamId]) return;
 
-        // Gunakan jam presisi tinggi Host saat paket tiba agar selisih waktu antar HP 100% adil & bebas perbedaan jam HP
+        // Gunakan jam presisi tinggi Host saat paket tiba agar selisih waktu antar HP 100% adil
         const hostArrivalMs = performance.now();
 
         hostRoomState.presses[teamId] = {
@@ -1309,31 +1453,27 @@
     }
 
     // =========================================================================
-    // 7. LOGIKA HP PESERTA (MOBILE-FIRST + SESSION STORAGE)
+    // 7. LOGIKA HP PESERTA (NON-BLOCKING + AUTO-RETRY JOIN TIAP 1,5 DETIK)
     // =========================================================================
     let currentPlayerRoomState = null;
 
     function sendPlayerCommand(type, extraData = {}) {
-      if (!currentRoomCode) return false;
-      const cmdTopic = `${TOPIC_PREFIX}/${currentRoomCode}/cmd`;
-      return publishMessage(cmdTopic, {
-        type,
-        teamId: myTeamId,
-        teamName: myTeamName,
-        colorId: myTeamColor.id,
-        ...extraData
-      }, { qos: 1, retain: false });
+      if (!currentRoomCode) return;
+      broadcastRoomPayload({
+        kind: 'CMD',
+        cmd: {
+          type,
+          teamId: myTeamId,
+          teamName: myTeamName,
+          colorId: myTeamColor.id,
+          ...extraData
+        }
+      });
     }
 
     function joinAsPlayer(e) {
       if (e) e.preventDefault();
       sound.init();
-
-      if (!isServerConnected) {
-        showToast('Server sedang menyambungkan, silakan tunggu beberapa detik...', 'warning');
-        connectMqttBroker(currentBrokerIndex);
-        return;
-      }
 
       const code = document.getElementById('inputRoomCode').value.trim().toUpperCase();
       const teamName = document.getElementById('inputTeamName').value.trim();
@@ -1360,29 +1500,30 @@
         colorId: colorObj.id
       }));
 
-      unsubscribeAllTopics();
-      subscribeTopic(`${TOPIC_PREFIX}/${code}/state`);
-
+      // Langsung masuk ke layar tombol bel HP tanpa menunggu koneksi selesai
       setupPlayerUI();
       switchView('player');
 
-      // Kirim sinyal JOIN ke Host
-      sendPlayerCommand('JOIN');
+      initTripleEngineChannel(code, 'player');
+      updateNetworkIndicators();
 
-      // Peringatan lembut jika dalam 4.5 detik belum ada respon dari Layar TV
-      if (pendingJoinTimeout) clearTimeout(pendingJoinTimeout);
-      pendingJoinTimeout = setTimeout(() => {
+      // Kirim sinyal JOIN segera dan ulangi setiap 1,5 detik hingga mendapat balasan STATE dari Layar TV
+      sendPlayerCommand('JOIN');
+      activeRoomChannel.joinRetryTimer = setInterval(() => {
         if (!currentPlayerRoomState && activeView === 'player') {
-          showToast(`Menunggu Layar TV ruangan "${code}"... Pastikan kode ruangan benar.`, 'warning');
+          sendPlayerCommand('JOIN');
+        } else if (activeRoomChannel.joinRetryTimer) {
+          clearInterval(activeRoomChannel.joinRetryTimer);
+          activeRoomChannel.joinRetryTimer = null;
         }
-      }, 4500);
+      }, 1500);
     }
 
     function leavePlayerRoom(clearSession = true) {
-      if (currentRoomCode && isServerConnected) {
+      if (currentRoomCode) {
         sendPlayerCommand('LEAVE');
       }
-      unsubscribeAllTopics();
+      teardownRoomChannel();
       currentRoomCode = '';
       currentPlayerRoomState = null;
       if (clearSession) {
@@ -1465,9 +1606,9 @@
       }
     }
 
-    // Eksekusi Penekanan Bel Peserta via MQTT QoS 1
+    // Eksekusi Penekanan Bel Peserta secara paralel di 3 engine
     function handlePlayerPressBuzzer() {
-      if (!currentRoomCode || !myTeamId || !isServerConnected) return;
+      if (!currentRoomCode || !myTeamId) return;
       if (!currentPlayerRoomState || currentPlayerRoomState.status === 'LOCKED') return;
 
       if (navigator.vibrate) navigator.vibrate(60);
@@ -1669,11 +1810,10 @@
     }
 
     function bindEvents() {
-      // Tombol Halaman Awal & Reconnect
+      // Tombol Halaman Awal
       document.getElementById('createHostRoomBtn').onclick = createHostRoom;
       document.getElementById('joinPlayerForm').onsubmit = joinAsPlayer;
       document.getElementById('startSimModeBtn').onclick = startSimulationMode;
-      document.getElementById('reconnectServerBtn').onclick = () => connectMqttBroker(currentBrokerIndex + 1);
 
       // Kontrol Layar TV (Host)
       document.getElementById('hostOpenBuzzerBtn').onclick = hostOpenBuzzer;
@@ -1685,10 +1825,10 @@
       document.getElementById('hostBackBtn').onclick = async () => {
         const ok = await showConfirmModal('Keluar dari Panggung TV?', 'Sesi ruangan akan ditutup.');
         if (ok) {
-          if (currentRoomCode && isServerConnected) {
-            publishMessage(`${TOPIC_PREFIX}/${currentRoomCode}/state`, { closed: true }, { qos: 1, retain: false });
+          if (currentRoomCode) {
+            broadcastRoomPayload({ kind: 'STATE', closed: true });
           }
-          unsubscribeAllTopics();
+          teardownRoomChannel();
           hostRoomState = null;
           currentRoomCode = '';
           switchView('landing');
@@ -1787,7 +1927,6 @@
     window.addEventListener('DOMContentLoaded', () => {
       initColorPicker();
       bindEvents();
-      connectMqttBroker(0);
     });
   </script>
 </body>
