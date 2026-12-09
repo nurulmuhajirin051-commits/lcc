@@ -69,6 +69,13 @@
       visibility: hidden !important;
     }
 
+    .qr-pixelated {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
     /* Animasi */
     @keyframes popIn {
       0% { transform: scale(0.93); opacity: 0; }
@@ -151,7 +158,7 @@
       border-radius: 1.5rem;
       border: 2px solid var(--border-light);
       box-shadow: 0 25px 50px rgba(15, 23, 42, 0.25);
-      max-width: 480px;
+      max-width: 520px;
       width: 100%;
       padding: 1.35rem;
       max-height: 92vh;
@@ -618,7 +625,7 @@
 
   <!-- MODAL KONEKSI HOTSPOT OFFLINE (QR CODE & WEBRTC LAN / SERVER LOKAL) -->
   <div id="hotspotModal" class="hidden modal-backdrop">
-    <div class="modal-card animate-pop" style="max-width:540px;">
+    <div class="modal-card animate-pop" style="max-width:560px;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.65rem;">
         <span class="pill-tag" style="background:#dbeafe; color:#1e40af; margin:0;">📡 100% Offline • Hotspot Lokal</span>
         <button id="closeHotspotModalBtn" type="button" class="chip-btn" style="background:#f1f5f9; color:#334155;">✕ Tutup</button>
@@ -645,13 +652,18 @@
           <div style="font-size:0.75rem; font-weight:800; color:#1e40af; text-transform:uppercase;">
             Langkah A: Scan QR Ini dari HP Peserta (Kode Ruang: <span id="modalRoomCodeText">----</span>)
           </div>
-          <div id="modalQrContainer" style="margin:0.65rem auto; width:210px; height:210px; background:#fff; padding:8px; border-radius:0.75rem; border:1px solid #e2e8f0; display:flex; align-items:center; justify-content:center;"></div>
+          <div id="modalQrContainer" style="margin:0.65rem auto; min-width:224px; min-height:224px; background:#ffffff; padding:8px; border-radius:0.75rem; border:2px solid #cbd5e1; display:inline-flex; align-items:center; justify-content:center;"></div>
           <div id="webrtcOfferStatus" style="font-size:0.74rem; font-weight:700; color:#047857;">
             Menyiapkan sinyal LAN Hotspot...
           </div>
-          <button id="copyOfferCodeBtn" type="button" class="chip-btn" style="margin-top:0.5rem; background:#e2e8f0; color:#0f172a;">
-            📋 Salin Kode Sinyal Host
-          </button>
+          <div style="display:flex; justify-content:center; gap:0.45rem; flex-wrap:wrap; margin-top:0.5rem;">
+            <button id="zoomHostQrBtn" type="button" class="chip-btn" style="background:#dbeafe; color:#1e40af;">
+              🔍 Perbesar QR
+            </button>
+            <button id="copyOfferCodeBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a;">
+              📋 Salin Kode Sinyal Host
+            </button>
+          </div>
         </div>
 
         <div style="margin-top:0.75rem; background:#fffbeb; border:1px solid #fcd34d; border-radius:1rem; padding:0.8rem;">
@@ -717,12 +729,21 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
     <div class="modal-card animate-pop" style="text-align:center;">
       <h3 style="font-size:1.15rem; font-weight:900;">Scan QR Code dari Layar TV</h3>
       <p style="font-size:0.8rem; color:#475569; margin:0.35rem 0 0.75rem;">
-        Arahkan kamera HP ke QR Code di Layar TV atau tempel kode sinyal dari Host.
+        Arahkan kamera HP ke QR Code di Layar TV, atau ambil foto QR jika kamera live diblokir browser.
       </p>
       <video id="playerScannerVideo" playsinline style="width:100%; max-height:240px; border-radius:1rem; background:#0f172a;"></video>
-      <div style="margin-top:0.75rem; display:flex; gap:0.45rem;">
+
+      <!-- Tombol Ambil Foto QR (Berfungsi meski koneksi lokal non-HTTPS memblokir kamera live) -->
+      <div style="margin-top:0.65rem;">
+        <label for="playerQrFileInput" class="chip-btn" style="background:#059669; color:#fff; padding:0.6rem 1rem; width:100%; justify-content:center; cursor:pointer;">
+          📸 Foto QR (Jika Kamera Live Diblokir)
+        </label>
+        <input id="playerQrFileInput" type="file" accept="image/*" capture="environment" class="hidden" />
+      </div>
+
+      <div style="margin-top:0.65rem; display:flex; gap:0.45rem;">
         <input id="playerPasteOfferInput" type="text" placeholder="Atau tempel kode sinyal Host di sini..." class="form-input" style="font-size:0.8rem; padding:0.55rem;" />
-        <button id="playerApplyOfferBtn" type="button" class="chip-btn" style="background:#059669; color:#fff; padding:0.55rem 0.9rem;">Proses</button>
+        <button id="playerApplyOfferBtn" type="button" class="chip-btn" style="background:#2563eb; color:#fff; padding:0.55rem 0.9rem;">Proses</button>
       </div>
       <button id="closePlayerScanBtn" type="button" class="chip-btn" style="margin-top:0.75rem; background:#e2e8f0; color:#1e293b; width:100%; justify-content:center; padding:0.6rem;">
         Tutup Scanner
@@ -950,7 +971,7 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
 
       <!-- Empty State -->
       <div id="hostEmptyTeams" style="flex:1; display:flex; align-items:center; justify-content:center; gap:1rem; background:#f8fafc; border:2px dashed #cbd5e1; border-radius:0.95rem; padding:0.75rem; text-align:left;">
-        <div id="inlineQrCanvas" style="width:108px; height:108px; background:#fff; padding:4px; border-radius:0.6rem; border:1px solid #e2e8f0; flex-shrink:0; display:flex; align-items:center; justify-content:center;"></div>
+        <div id="inlineQrCanvas" style="min-width:130px; min-height:130px; background:#fff; padding:4px; border-radius:0.6rem; border:1px solid #cbd5e1; flex-shrink:0; display:flex; align-items:center; justify-content:center; cursor:pointer;" title="Klik untuk memperbesar QR"></div>
         <div>
           <div style="font-size:0.92rem; font-weight:900; color:#1e293b;">Belum Ada Regu Terhubung</div>
           <p style="font-size:0.78rem; color:#475569; margin-top:0.2rem; line-height:1.4;">
@@ -998,10 +1019,12 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         <div style="font-size:0.74rem; font-weight:800; color:#047857; margin-bottom:0.4rem;">
           Tunjukkan QR Balasan Ini ke Kamera Laptop Panitia (atau Salin Kode):
         </div>
-        <div id="playerAnswerQrCanvas" style="width:185px; height:185px; margin:0 auto; background:#fff; padding:6px; border-radius:0.75rem; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:center;"></div>
-        <button id="copyPlayerAnswerBtn" type="button" class="chip-btn" style="margin-top:0.5rem; background:#e2e8f0; color:#0f172a;">
-          📋 Salin Kode Balasan HP
-        </button>
+        <div id="playerAnswerQrCanvas" style="min-width:200px; min-height:200px; margin:0 auto; background:#fff; padding:6px; border-radius:0.75rem; border:2px solid #cbd5e1; display:inline-flex; align-items:center; justify-content:center;"></div>
+        <div style="margin-top:0.5rem;">
+          <button id="copyPlayerAnswerBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a;">
+            📋 Salin Kode Balasan HP
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1067,11 +1090,11 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
   </section>
 
   <!-- ===================================================================== -->
-  <!-- SCRIPT UTAMA: OFFLINE QR GENERATOR, WEBRTC LAN HOTSPOT, AUDIO & TIMER -->
+  <!-- SCRIPT UTAMA: OFFLINE QR GENERATOR & DECODER, WEBRTC LAN, AUDIO, TIMER -->
   <!-- ===================================================================== -->
   <script>
     // =========================================================================
-    // 1. PURE JS OFFLINE QR CODE GENERATOR (ISO/IEC 18004 — TANPA INTERNET)
+    // 1. PURE JS OFFLINE QR CODE GENERATOR & DECODER (ISO/IEC 18004)
     // =========================================================================
     const OfflineQR = (() => {
       const EXP = new Array(512);
@@ -1136,6 +1159,60 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         { size: 61, total: 404, ecPerBlock: 20, blocks: [[4, 81]], align: [6, 30, 54], verBits: 0x0BBF6 },
         { size: 65, total: 466, ecPerBlock: 24, blocks: [[2, 92], [2, 93]], align: [6, 32, 58], verBits: 0x0C762 }
       ];
+
+      function buildFunctionMap(ver) {
+        const info = VERSIONS[ver];
+        const size = info.size;
+        const isFunc = Array.from({ length: size }, () => new Array(size).fill(false));
+        const mark = (r, c) => {
+          if (r >= 0 && r < size && c >= 0 && c < size) isFunc[r][c] = true;
+        };
+        const markFinder = (r0, c0) => {
+          for (let r = -1; r <= 7; r++) {
+            for (let c = -1; c <= 7; c++) mark(r0 + r, c0 + c);
+          }
+        };
+        markFinder(0, 0);
+        markFinder(0, size - 7);
+        markFinder(size - 7, 0);
+
+        if (info.align.length > 0) {
+          for (const r of info.align) {
+            for (const c of info.align) {
+              if (isFunc[r][c]) continue;
+              for (let dr = -2; dr <= 2; dr++) {
+                for (let dc = -2; dc <= 2; dc++) mark(r + dr, c + dc);
+              }
+            }
+          }
+        }
+
+        for (let i = 8; i < size - 8; i++) {
+          mark(6, i);
+          mark(i, 6);
+        }
+
+        mark(size - 8, 8);
+        for (let i = 0; i < 15; i++) {
+          if (i < 6) mark(8, i);
+          else if (i < 8) mark(8, i + 1);
+          else mark(8, size - 15 + i);
+
+          if (i < 8) mark(size - 1 - i, 8);
+          else if (i < 9) mark(15 - i, 8);
+          else mark(14 - i, 8);
+        }
+
+        if (info.verBits) {
+          for (let i = 0; i < 18; i++) {
+            const r = Math.floor(i / 3);
+            const c = size - 11 + (i % 3);
+            mark(r, c);
+            mark(c, r);
+          }
+        }
+        return isFunc;
+      }
 
       function encodeBytes(text) {
         const bytes = new TextEncoder().encode(text);
@@ -1220,7 +1297,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         placeFinder(0, size - 7);
         placeFinder(size - 7, 0);
 
-        // Alignment patterns
         if (info.align.length > 0) {
           for (const r of info.align) {
             for (const c of info.align) {
@@ -1235,13 +1311,12 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
           }
         }
 
-        // Timing patterns
         for (let i = 8; i < size - 8; i++) {
           setModule(6, i, i % 2 === 0, true);
           setModule(i, 6, i % 2 === 0, true);
         }
 
-        // Dark module + Format info (EC=L, Mask=0 -> 0x77C4)
+        // Format info: EC=L (01), Mask=0 (000) -> 0x77C4
         setModule(size - 8, 8, 1, true);
         const fmt = 0x77C4;
         for (let i = 0; i < 15; i++) {
@@ -1255,7 +1330,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
           else setModule(14 - i, 8, bit, true);
         }
 
-        // Version info (Version >= 7)
         if (info.verBits) {
           for (let i = 0; i < 18; i++) {
             const bit = (info.verBits >> i) & 1;
@@ -1266,7 +1340,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
           }
         }
 
-        // Zig-zag bit placement + Mask 0 ((r + c) % 2 === 0)
         const allBits = [];
         finalStream.forEach((byte) => {
           for (let b = 7; b >= 0; b--) allBits.push((byte >> b) & 1);
@@ -1293,35 +1366,40 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         return grid;
       }
 
-      function renderToCanvas(container, text, pixelSize = 200) {
+      // Render QR dengan kelipatan piksel bulat sempurna + Quiet Zone standar 4 modul
+      function renderToCanvas(container, text, targetSize = 220) {
         if (!container) return;
         container.innerHTML = '';
         try {
           const matrix = encodeBytes(text);
           const n = matrix.length;
-          const quiet = 2;
+          const quiet = 4; // Standar ISO 18004: 4 modul zona putih di sekeliling QR
           const totalModules = n + quiet * 2;
+          const cellSize = Math.max(2, Math.floor(targetSize / totalModules));
+          const pixelSize = cellSize * totalModules;
+
           const canvas = document.createElement('canvas');
           canvas.width = pixelSize;
           canvas.height = pixelSize;
+          canvas.className = 'qr-pixelated';
           canvas.style.width = `${pixelSize}px`;
           canvas.style.height = `${pixelSize}px`;
           canvas.style.display = 'block';
 
           const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = false;
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, pixelSize, pixelSize);
 
-          const cell = pixelSize / totalModules;
-          ctx.fillStyle = '#0f172a';
+          ctx.fillStyle = '#000000';
           for (let r = 0; r < n; r++) {
             for (let c = 0; c < n; c++) {
               if (matrix[r][c] === 1) {
                 ctx.fillRect(
-                  Math.floor((c + quiet) * cell),
-                  Math.floor((r + quiet) * cell),
-                  Math.ceil(cell),
-                  Math.ceil(cell)
+                  (c + quiet) * cellSize,
+                  (r + quiet) * cellSize,
+                  cellSize,
+                  cellSize
                 );
               }
             }
@@ -1332,7 +1410,285 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         }
       }
 
-      return { renderToCanvas };
+      // =======================================================================
+      // PURE-JS QR DECODER (CADANGAN SAAT BarcodeDetector TIDAK TERSEDIA)
+      // =======================================================================
+      function checkFinderRatio(counts) {
+        let total = 0;
+        for (let i = 0; i < 5; i++) {
+          if (counts[i] === 0) return false;
+          total += counts[i];
+        }
+        if (total < 7) return false;
+        const unit = total / 7.0;
+        const maxVar = unit * 0.65;
+        return (
+          Math.abs(unit - counts[0]) < maxVar &&
+          Math.abs(unit - counts[1]) < maxVar &&
+          Math.abs(3 * unit - counts[2]) < 3 * maxVar &&
+          Math.abs(unit - counts[3]) < maxVar &&
+          Math.abs(unit - counts[4]) < maxVar
+        );
+      }
+
+      function decodeImageData(imgData) {
+        const w = imgData.width;
+        const h = imgData.height;
+        const data = imgData.data;
+        const gray = new Uint8Array(w * h);
+        let sum = 0;
+        for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+          const lum = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+          gray[i] = lum;
+          sum += lum;
+        }
+        const mean = sum / gray.length;
+        const bin = new Uint8Array(w * h);
+        for (let i = 0; i < gray.length; i++) bin[i] = gray[i] < mean * 0.92 ? 1 : 0;
+
+        // Cari kandidat pusat finder pattern 1:1:3:1:1
+        const centers = [];
+        const step = Math.max(1, Math.floor(h / 180));
+        for (let y = 0; y < h; y += step) {
+          const counts = [0, 0, 0, 0, 0];
+          let state = 0;
+          const rowOff = y * w;
+          for (let x = 0; x < w; x++) {
+            const v = bin[rowOff + x];
+            if (v === 1) {
+              if ((state & 1) === 1) state++;
+              counts[state]++;
+            } else {
+              if ((state & 1) === 0) {
+                if (state === 4) {
+                  if (checkFinderRatio(counts)) {
+                    const total = counts[0] + counts[1] + counts[2] + counts[3] + counts[4];
+                    const cx = x - counts[4] - counts[3] - counts[2] / 2;
+                    // Verifikasi vertikal pada cx
+                    const ix = Math.round(cx);
+                    if (ix >= 0 && ix < w) {
+                      const mod = total / 7;
+                      const half = Math.round(mod * 4);
+                      const y0 = Math.max(0, y - half);
+                      const y1 = Math.min(h - 1, y + half);
+                      const vCounts = [0, 0, 0, 0, 0];
+                      let vState = 0;
+                      let validV = false;
+                      for (let yy = y0; yy <= y1; yy++) {
+                        const vv = bin[yy * w + ix];
+                        if (vv === 1) {
+                          if ((vState & 1) === 1) vState++;
+                          vCounts[vState]++;
+                        } else {
+                          if ((vState & 1) === 0) {
+                            if (vState === 4) {
+                              if (checkFinderRatio(vCounts)) {
+                                const vTot = vCounts[0] + vCounts[1] + vCounts[2] + vCounts[3] + vCounts[4];
+                                const cy = yy - vCounts[4] - vCounts[3] - vCounts[2] / 2;
+                                centers.push({ x: cx, y: cy, mod: (mod + vTot / 7) / 2, count: 1 });
+                                validV = true;
+                              }
+                              break;
+                            } else {
+                              vState++;
+                              vCounts[vState]++;
+                            }
+                          } else {
+                            vCounts[vState]++;
+                          }
+                        }
+                      }
+                      if (!validV && vState === 4 && checkFinderRatio(vCounts)) {
+                        const vTot = vCounts[0] + vCounts[1] + vCounts[2] + vCounts[3] + vCounts[4];
+                        const cy = y1 - vCounts[4] - vCounts[3] - vCounts[2] / 2;
+                        centers.push({ x: cx, y: cy, mod: (mod + vTot / 7) / 2, count: 1 });
+                      }
+                    }
+                  }
+                  counts[0] = counts[2];
+                  counts[1] = counts[3];
+                  counts[2] = counts[4];
+                  counts[3] = 1;
+                  counts[4] = 0;
+                  state = 3;
+                } else {
+                  state++;
+                  counts[state]++;
+                }
+              } else {
+                counts[state]++;
+              }
+            }
+          }
+        }
+
+        if (centers.length < 3) return null;
+
+        // Kelompokkan titik pusat berdekatan
+        const merged = [];
+        centers.forEach((pt) => {
+          const existing = merged.find((m) => Math.hypot(m.x - pt.x, m.y - pt.y) < m.mod * 3);
+          if (existing) {
+            existing.x = (existing.x * existing.count + pt.x) / (existing.count + 1);
+            existing.y = (existing.y * existing.count + pt.y) / (existing.count + 1);
+            existing.mod = (existing.mod * existing.count + pt.mod) / (existing.count + 1);
+            existing.count++;
+          } else {
+            merged.push({ ...pt });
+          }
+        });
+
+        merged.sort((a, b) => b.count - a.count);
+        if (merged.length < 3) return null;
+
+        const pts = merged.slice(0, 3);
+        // Tentukan sudut siku-siku (TL), TR, dan BL
+        let tlIdx = 0;
+        let maxHypot = -1;
+        for (let i = 0; i < 3; i++) {
+          const a = pts[(i + 1) % 3];
+          const b = pts[(i + 2) % 3];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d > maxHypot) {
+            maxHypot = d;
+            tlIdx = i;
+          }
+        }
+        const tl = pts[tlIdx];
+        let p1 = pts[(tlIdx + 1) % 3];
+        let p2 = pts[(tlIdx + 2) % 3];
+        // Cross product untuk menentukan arah kanan (TR) vs bawah (BL)
+        const cross = (p1.x - tl.x) * (p2.y - tl.y) - (p1.y - tl.y) * (p2.x - tl.x);
+        const tr = cross > 0 ? p1 : p2;
+        const bl = cross > 0 ? p2 : p1;
+
+        const avgMod = (tl.mod + tr.mod + bl.mod) / 3;
+        const distTop = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+        const estDim = Math.round(distTop / avgMod) + 7;
+        let ver = Math.round((estDim - 17) / 4);
+        if (ver < 1) ver = 1;
+        if (ver >= VERSIONS.length) ver = VERSIONS.length - 1;
+        const n = VERSIONS[ver].size;
+
+        // Vektor basis dari pusat finder (3.5, 3.5) -> (n - 3.5, 3.5) dan (3.5, n - 3.5)
+        const span = n - 7;
+        const ux = (tr.x - tl.x) / span;
+        const uy = (tr.y - tl.y) / span;
+        const vx = (bl.x - tl.x) / span;
+        const vy = (bl.y - tl.y) / span;
+
+        const sampleModule = (r, c) => {
+          const dr = r - 3.5;
+          const dc = c - 3.5;
+          const cx = tl.x + dc * ux + dr * vx;
+          const cy = tl.y + dc * uy + dr * vy;
+          let darkVotes = 0;
+          const off = Math.max(0.5, avgMod * 0.18);
+          for (const dy of [-off, 0, off]) {
+            for (const dx of [-off, 0, off]) {
+              const sx = Math.round(cx + dx);
+              const sy = Math.round(cy + dy);
+              if (sx >= 0 && sx < w && sy >= 0 && sy < h && bin[sy * w + sx] === 1) {
+                darkVotes++;
+              }
+            }
+          }
+          return darkVotes >= 5 ? 1 : 0;
+        };
+
+        // Baca Format Info (Mask pattern 0..7)
+        let fmtBits = 0;
+        for (let i = 0; i < 6; i++) fmtBits = (fmtBits << 1) | sampleModule(8, i);
+        fmtBits = (fmtBits << 1) | sampleModule(8, 7);
+        fmtBits = (fmtBits << 1) | sampleModule(8, 8);
+        fmtBits = (fmtBits << 1) | sampleModule(7, 8);
+        for (let i = 5; i >= 0; i--) fmtBits = (fmtBits << 1) | sampleModule(i, 8);
+        const unmaskedFmt = fmtBits ^ 0x5412;
+        const maskPattern = (unmaskedFmt >> 10) & 0x07;
+
+        const applyMask = (r, c, bit) => {
+          let cond = false;
+          switch (maskPattern) {
+            case 0: cond = (r + c) % 2 === 0; break;
+            case 1: cond = r % 2 === 0; break;
+            case 2: cond = c % 3 === 0; break;
+            case 3: cond = (r + c) % 3 === 0; break;
+            case 4: cond = (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0; break;
+            case 5: cond = ((r * c) % 2) + ((r * c) % 3) === 0; break;
+            case 6: cond = (((r * c) % 2) + ((r * c) % 3)) % 2 === 0; break;
+            case 7: cond = (((r + c) % 2) + ((r * c) % 3)) % 2 === 0; break;
+          }
+          return cond ? (bit ^ 1) : bit;
+        };
+
+        const isFunc = buildFunctionMap(ver);
+        const rawBits = [];
+        let up = true;
+        for (let right = n - 1; right >= 1; right -= 2) {
+          if (right === 6) right = 5;
+          for (let step = 0; step < n; step++) {
+            const r = up ? n - 1 - step : step;
+            for (let dx = 0; dx < 2; dx++) {
+              const c = right - dx;
+              if (!isFunc[r][c]) {
+                rawBits.push(applyMask(r, c, sampleModule(r, c)));
+              }
+            }
+          }
+          up = !up;
+        }
+
+        const codewords = [];
+        for (let i = 0; i + 8 <= rawBits.length; i += 8) {
+          let b = 0;
+          for (let j = 0; j < 8; j++) b = (b << 1) | rawBits[i + j];
+          codewords.push(b);
+        }
+
+        // De-interleave data blocks
+        const info = VERSIONS[ver];
+        const blocks = [];
+        info.blocks.forEach(([count, len]) => {
+          for (let b = 0; b < count; b++) blocks.push(new Array(len).fill(0));
+        });
+        const maxDataLen = Math.max(...blocks.map((b) => b.length));
+        let cwIdx = 0;
+        for (let i = 0; i < maxDataLen; i++) {
+          blocks.forEach((b) => {
+            if (i < b.length && cwIdx < codewords.length) b[i] = codewords[cwIdx++];
+          });
+        }
+
+        const dataBits = [];
+        blocks.forEach((b) => {
+          b.forEach((byte) => {
+            for (let bit = 7; bit >= 0; bit--) dataBits.push((byte >> bit) & 1);
+          });
+        });
+
+        let pos = 0;
+        const readBits = (len) => {
+          if (pos + len > dataBits.length) return -1;
+          let val = 0;
+          for (let i = 0; i < len; i++) val = (val << 1) | dataBits[pos++];
+          return val;
+        };
+
+        const mode = readBits(4);
+        if (mode !== 0b0100) return null; // Byte mode
+        const charCount = readBits(ver < 10 ? 8 : 16);
+        if (charCount <= 0 || charCount > 450) return null;
+        const outBytes = new Uint8Array(charCount);
+        for (let i = 0; i < charCount; i++) {
+          const b = readBits(8);
+          if (b < 0) return null;
+          outBytes[i] = b;
+        }
+        const decoded = new TextDecoder().decode(outBytes);
+        return decoded || null;
+      }
+
+      return { renderToCanvas, decodeImageData };
     })();
 
     // =========================================================================
@@ -1350,6 +1706,7 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
     const BUZZER_DURATION_SEC = 30;
     let selectedTeamColor = TEAM_COLORS[0];
     let nextTeamOrder = 1;
+    let isHostQrZoomed = false;
 
     function showToast(message, type = 'info') {
       const container = document.getElementById('toastContainer');
@@ -1591,9 +1948,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
 
     // =========================================================================
     // 4. MESIN KONEKSI OFFLINE HOTSPOT LOKAL (TANPA INTERNET SAMA SEKALI)
-    //    - Engine A: BroadcastChannel (antar-tab di perangkat sama)
-    //    - Engine B: WebRTC LAN Direct (iceServers: []) antar-IP Hotspot
-    //    - Engine C: Local Hotspot HTTP Sync (/api/sync) jika dibuka via IP LAN
     // =========================================================================
     const offlineNet = {
       roomCode: '',
@@ -1611,11 +1965,32 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       cameraScanTimer: null
     };
 
+    // Padatkan fingerprint SHA-256 hex (95 karakter) menjadi Base64 (44 karakter) agar kotak QR besar & mudah di-scan
+    function hexFpToBase64(hexFp) {
+      const clean = (hexFp || '').replace(/[^0-9a-fA-F]/g, '');
+      if (clean.length !== 64) return hexFp;
+      let bin = '';
+      for (let i = 0; i < 64; i += 2) {
+        bin += String.fromCharCode(parseInt(clean.substr(i, 2), 16));
+      }
+      return btoa(bin);
+    }
+
+    function base64ToHexFp(b64) {
+      if (!b64 || b64.includes(':')) return b64;
+      const bin = atob(b64);
+      const parts = [];
+      for (let i = 0; i < bin.length; i++) {
+        parts.push(bin.charCodeAt(i).toString(16).toUpperCase().padStart(2, '0'));
+      }
+      return parts.join(':');
+    }
+
     function extractCompactSdp(sdp, iceCandidateStr) {
       const ufrag = (sdp.match(/a=ice-ufrag:([^\r\n]+)/) || [])[1] || '';
       const pwd = (sdp.match(/a=ice-pwd:([^\r\n]+)/) || [])[1] || '';
-      const fp = (sdp.match(/a=fingerprint:sha-256 ([^\r\n]+)/) || [])[1] || '';
-      // Ambil IP lokal hotspot (192.168.x.x / 10.x.x.x / 172.16-31.x.x)
+      const fpHex = (sdp.match(/a=fingerprint:sha-256 ([^\r\n]+)/) || [])[1] || '';
+      const fp = hexFpToBase64(fpHex);
       const candMatch = (iceCandidateStr || sdp).match(/candidate:\S+ \d+ udp \d+ ((?:192\.168|10\.|172\.(?:1[6-9]|2\d|3[01]))\.[0-9.]+) (\d+) typ host/i);
       const addr = candMatch ? `${candMatch[1]}:${candMatch[2]}` : '';
       return { u: ufrag, p: pwd, f: fp, c: addr };
@@ -1623,6 +1998,7 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
 
     function buildFullSdpFromCompact(compact, type, setupRole) {
       const [ip, port] = (compact.c || '127.0.0.1:9').split(':');
+      const fullFp = base64ToHexFp(compact.f);
       const candLine = compact.c
         ? `a=candidate:1 1 udp 2122260223 ${ip} ${port} typ host\r\n`
         : '';
@@ -1637,7 +2013,7 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         'c=IN IP4 0.0.0.0',
         `a=ice-ufrag:${compact.u}`,
         `a=ice-pwd:${compact.p}`,
-        `a=fingerprint:sha-256 ${compact.f}`,
+        `a=fingerprint:sha-256 ${fullFp}`,
         `a=setup:${setupRole}`,
         'a=mid:0',
         'a=sctp-port:5000',
@@ -1676,12 +2052,10 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       if (!offlineNet.roomCode) return;
       const packet = { roomCode: offlineNet.roomCode, payload };
 
-      // 1. BroadcastChannel (tab lokal)
       if (offlineNet.bc) {
         try { offlineNet.bc.postMessage(packet); } catch (e) {}
       }
 
-      // 2. WebRTC LAN DataChannel (antar HP & Laptop via Hotspot)
       if (offlineNet.role === 'host') {
         offlineNet.hostDataChannels.forEach((dc) => {
           if (dc && dc.readyState === 'open') {
@@ -1692,7 +2066,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         try { offlineNet.playerDc.send(JSON.stringify(packet)); } catch (e) {}
       }
 
-      // 3. Server Hotspot HTTP Lokal (jika dijalankan via http://192.168.x.x:8080)
       if (offlineNet.httpAvailable && window.location.protocol.startsWith('http')) {
         const body = offlineNet.role === 'host'
           ? { role: 'host', room: offlineNet.roomCode, state: hostRoomState }
@@ -1710,7 +2083,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       offlineNet.roomCode = roomCode;
       offlineNet.role = role;
 
-      // BroadcastChannel
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           offlineNet.bc = new BroadcastChannel(`bcc-offline-${roomCode}`);
@@ -1722,7 +2094,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         }
       } catch (e) {}
 
-      // Jika dibuka lewat HTTP Hotspot Lokal (misal http://192.168.x.x:8080), aktifkan polling otomatis
       if (window.location.protocol.startsWith('http')) {
         offlineNet.httpPollTimer = setInterval(() => {
           const body = role === 'host'
@@ -1754,10 +2125,17 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       }
     }
 
-    // Menyiapkan QR Offer WebRTC LAN (iceServers: []) untuk HP berikutnya
+    function renderHostQrCodes() {
+      if (!offlineNet.pendingHostOfferCode) return;
+      const modalQr = document.getElementById('modalQrContainer');
+      const inlineQr = document.getElementById('inlineQrCanvas');
+      const size = isHostQrZoomed ? 310 : 210;
+      if (modalQr) OfflineQR.renderToCanvas(modalQr, offlineNet.pendingHostOfferCode, size);
+      if (inlineQr) OfflineQR.renderToCanvas(inlineQr, offlineNet.pendingHostOfferCode, 130);
+    }
+
     async function prepareNextHostWebRtcOffer() {
       const statusEl = document.getElementById('webrtcOfferStatus');
-      const qrBox = document.getElementById('modalQrContainer');
       if (statusEl) statusEl.textContent = 'Menyiapkan QR sinyal Wi-Fi Hotspot...';
 
       try {
@@ -1774,7 +2152,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
             }));
           }
           showToast('1 HP Peserta terhubung via Hotspot Offline!', 'success');
-          // Siapkan offer baru agar HP peserta berikutnya juga bisa scan
           prepareNextHostWebRtcOffer();
         };
 
@@ -1799,10 +2176,10 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
             compact.r = offlineNet.roomCode;
             const codeStr = 'BCC1:' + JSON.stringify(compact);
             offlineNet.pendingHostOfferCode = codeStr;
-            if (qrBox) OfflineQR.renderToCanvas(qrBox, codeStr, 194);
+            renderHostQrCodes();
             if (statusEl) {
               statusEl.textContent = compact.c
-                ? `Siap! IP Hotspot terdeteksi (${compact.c.split(':')[0]})`
+                ? `QR Siap! IP Hotspot terdeteksi (${compact.c.split(':')[0]})`
                 : 'QR Siap! Pastikan Wi-Fi Hotspot aktif.';
             }
           }
@@ -1894,7 +2271,7 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
             stopCameraScanner();
             const ansBox = document.getElementById('playerAnswerBox');
             ansBox.classList.remove('hidden');
-            OfflineQR.renderToCanvas(document.getElementById('playerAnswerQrCanvas'), ansStr, 172);
+            OfflineQR.renderToCanvas(document.getElementById('playerAnswerQrCanvas'), ansStr, 200);
             showToast('Scan berhasil! Tunjukkan QR balasan ke Layar TV.', 'success');
           }
         };
@@ -1908,38 +2285,90 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       }
     }
 
-    // Scanner Kamera Bawaan Browser (BarcodeDetector API)
+    // Scanner Kamera Lintas Browser (Native BarcodeDetector + Fallback Pure-JS Decoder)
     async function startCameraScanner(videoEl, onDetected) {
       stopCameraScanner();
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('Kamera tidak tersedia, gunakan tempel kode manual.', 'warning');
+        showToast('Kamera live diblokir browser. Gunakan tombol Foto QR atau tempel kode.', 'warning');
         return;
       }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' }
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
         });
         offlineNet.activeCameraStream = stream;
         videoEl.srcObject = stream;
         videoEl.classList.remove('hidden');
         await videoEl.play();
 
-        if ('BarcodeDetector' in window) {
-          const detector = new BarcodeDetector({ formats: ['qr_code'] });
-          offlineNet.cameraScanTimer = setInterval(async () => {
-            try {
-              const codes = await detector.detect(videoEl);
+        const nativeDetector = ('BarcodeDetector' in window)
+          ? new BarcodeDetector({ formats: ['qr_code'] })
+          : null;
+        const grabCanvas = document.createElement('canvas');
+        const grabCtx = grabCanvas.getContext('2d', { willReadFrequently: true });
+
+        offlineNet.cameraScanTimer = setInterval(async () => {
+          if (!videoEl.videoWidth || !videoEl.videoHeight) return;
+          try {
+            if (nativeDetector) {
+              const codes = await nativeDetector.detect(videoEl);
               if (codes && codes.length > 0 && codes[0].rawValue) {
                 onDetected(codes[0].rawValue);
+                return;
               }
-            } catch (err) {}
-          }, 350);
-        } else {
-          showToast('Browser tidak mendukung auto-scan QR, silakan tempel kode.', 'info');
-        }
+            }
+            // Cadangan Pure-JS QR Decoder (bekerja di iPhone Safari & semua browser)
+            const scale = Math.min(1, 640 / Math.max(videoEl.videoWidth, videoEl.videoHeight));
+            grabCanvas.width = Math.round(videoEl.videoWidth * scale);
+            grabCanvas.height = Math.round(videoEl.videoHeight * scale);
+            grabCtx.drawImage(videoEl, 0, 0, grabCanvas.width, grabCanvas.height);
+            const imgData = grabCtx.getImageData(0, 0, grabCanvas.width, grabCanvas.height);
+            const decoded = OfflineQR.decodeImageData(imgData);
+            if (decoded) {
+              onDetected(decoded);
+            }
+          } catch (err) {}
+        }, 350);
       } catch (e) {
-        showToast('Izin kamera ditolak. Tempel kode sinyal secara manual.', 'warning');
+        showToast('Kamera live tidak diizinkan (koneksi lokal). Gunakan tombol 📸 Foto QR!', 'warning');
       }
+    }
+
+    function decodeQrFromImageFile(file, onDetected) {
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        try {
+          if ('BarcodeDetector' in window) {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const codes = await detector.detect(img);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              URL.revokeObjectURL(url);
+              onDetected(codes[0].rawValue);
+              return;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const decoded = OfflineQR.decodeImageData(imgData);
+          URL.revokeObjectURL(url);
+          if (decoded) {
+            onDetected(decoded);
+          } else {
+            showToast('QR belum terbaca jelas. Coba foto lebih dekat & tegak lurus ke QR.', 'warning');
+          }
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          showToast('Gagal membaca foto QR.', 'error');
+        }
+      };
+      img.src = url;
     }
 
     function stopCameraScanner() {
@@ -2233,9 +2662,7 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       if (teams.length === 0) {
         emptyBox.classList.remove('hidden');
         grid.classList.add('hidden');
-        if (offlineNet.pendingHostOfferCode) {
-          OfflineQR.renderToCanvas(document.getElementById('inlineQrCanvas'), offlineNet.pendingHostOfferCode, 100);
-        }
+        renderHostQrCodes();
       } else {
         emptyBox.classList.add('hidden');
         grid.classList.remove('hidden');
@@ -2356,7 +2783,6 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
       if (!state || !playerSession) return;
       currentPlayerRoomState = state;
 
-      // Sembunyikan kotak pairing jika sudah sinkron dengan TV
       document.getElementById('playerOfflinePairBox').classList.add('hidden');
       const footer = document.getElementById('playerStatusFooter');
       footer.innerHTML = `<span style="width:9px; height:9px; border-radius:99px; background:#10b981;"></span> <span style="color:#047857;">Terhubung ke Layar TV (${currentRoomCode})</span>`;
@@ -2638,11 +3064,18 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         showView('landingView');
       };
 
-      document.getElementById('openHotspotModalBtn').onclick = () => {
+      const openQrModal = () => {
         document.getElementById('hotspotModal').classList.remove('hidden');
-        if (offlineNet.pendingHostOfferCode) {
-          OfflineQR.renderToCanvas(document.getElementById('modalQrContainer'), offlineNet.pendingHostOfferCode, 194);
-        }
+        renderHostQrCodes();
+      };
+
+      document.getElementById('openHotspotModalBtn').onclick = openQrModal;
+      document.getElementById('inlineQrCanvas').onclick = openQrModal;
+
+      document.getElementById('zoomHostQrBtn').onclick = () => {
+        isHostQrZoomed = !isHostQrZoomed;
+        document.getElementById('zoomHostQrBtn').textContent = isHostQrZoomed ? '🔎 Perkecil QR' : '🔍 Perbesar QR';
+        renderHostQrCodes();
       };
 
       document.getElementById('closeHotspotModalBtn').onclick = () => {
@@ -2710,6 +3143,16 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()</tex
         startCameraScanner(document.getElementById('playerScannerVideo'), (val) => {
           processPlayerOfferCode(val);
         });
+      };
+
+      document.getElementById('playerQrFileInput').onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          decodeQrFromImageFile(file, (val) => {
+            processPlayerOfferCode(val);
+          });
+        }
+        e.target.value = '';
       };
 
       document.getElementById('closePlayerScanBtn').onclick = () => {
