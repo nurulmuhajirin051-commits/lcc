@@ -235,10 +235,10 @@
       min-height: 100dvh;
       display: flex;
       flex-direction: column;
-      padding: 0.65rem 0.85rem;
-      gap: 0.65rem;
-      background: #0f172a;
-      color: #f8fafc;
+      padding: 0.6rem 0.8rem;
+      gap: 0.6rem;
+      background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 50%, #e2e8f0 100%);
+      color: #0f172a;
     }
 
     @media (min-width: 1024px) {
@@ -249,16 +249,17 @@
     }
 
     .tv-topbar {
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: #ffffff;
+      border: 2px solid #bfdbfe;
       border-radius: 1rem;
-      padding: 0.5rem 0.85rem;
+      padding: 0.48rem 0.85rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.65rem;
       flex-wrap: wrap;
       flex-shrink: 0;
+      box-shadow: var(--shadow-sm);
     }
 
     .tv-main-grid {
@@ -266,20 +267,20 @@
       min-height: 0;
       display: grid;
       grid-template-columns: 1fr;
-      gap: 0.65rem;
+      gap: 0.7rem;
     }
 
     @media (min-width: 1024px) {
       .tv-main-grid {
-        grid-template-columns: 1.35fr 1fr;
+        grid-template-columns: 1fr 1.48fr;
       }
     }
 
     .tv-stage {
-      background: #1e293b;
-      border: 2px solid #334155;
+      background: #ffffff;
+      border: 2px solid #93c5fd;
       border-radius: 1.25rem;
-      padding: 1rem;
+      padding: 1.15rem;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -287,32 +288,38 @@
       text-align: center;
       position: relative;
       overflow: hidden;
-      min-height: 290px;
+      min-height: 310px;
+      color: #0f172a;
+      box-shadow: var(--shadow-md);
     }
 
     .tv-stage.state-open {
-      background: linear-gradient(145deg, #064e3b, #065f46);
-      border-color: #10b981;
+      background: linear-gradient(145deg, #10b981, #059669);
+      border-color: #047857;
+      color: #ffffff;
     }
 
     .tv-stage.state-buzzed {
-      background: linear-gradient(145deg, #1e1b4b, #312e81);
-      border-color: #fbbf24;
+      background: linear-gradient(145deg, #2563eb, #1d4ed8);
+      border-color: #f59e0b;
+      color: #ffffff;
     }
 
     .tv-stage.state-timeout {
-      background: linear-gradient(145deg, #4c0519, #881337);
-      border-color: #fb7185;
+      background: linear-gradient(145deg, #f43f5e, #e11d48);
+      border-color: #be123c;
+      color: #ffffff;
     }
 
     .tv-scoreboard-panel {
-      background: #1e293b;
-      border: 1px solid #334155;
+      background: #ffffff;
+      border: 2px solid #bfdbfe;
       border-radius: 1.25rem;
-      padding: 0.75rem;
+      padding: 0.75rem 0.85rem;
       display: flex;
       flex-direction: column;
       min-height: 0;
+      box-shadow: var(--shadow-md);
     }
 
     .scoreboard-list {
@@ -320,45 +327,54 @@
       min-height: 0;
       overflow-y: auto;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      grid-template-columns: 1fr;
       gap: 0.5rem;
-      align-content: start;
-      padding-right: 0.15rem;
+      align-content: stretch;
+      padding-right: 0.1rem;
+    }
+
+    @media (min-width: 1024px) {
+      .scoreboard-list {
+        grid-template-rows: repeat(5, minmax(0, 1fr));
+        grid-auto-rows: minmax(78px, 1fr);
+      }
     }
 
     .team-score-card {
-      background: #0f172a;
-      border: 2px solid #334155;
-      border-radius: 0.9rem;
-      padding: 0.55rem 0.7rem;
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+      border-radius: 0.95rem;
+      padding: 0.55rem 0.85rem;
       display: flex;
-      flex-direction: column;
+      align-items: center;
       justify-content: space-between;
-      gap: 0.4rem;
-      transition: border-color 0.2s ease, transform 0.15s ease;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
     }
 
     .team-score-card.is-winner {
-      border-color: #fbbf24;
-      background: #1e1b4b;
-      box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.25);
+      border-color: #f59e0b;
+      background: #fef3c7;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28);
     }
 
     .team-name-compact {
-      font-size: 0.82rem;
-      font-weight: 800;
-      color: #f8fafc;
+      font-size: clamp(1.2rem, 1.95vw, 1.75rem);
+      font-weight: 900;
+      color: #0f172a;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 145px;
+      line-height: 1.15;
     }
 
     .mini-score-btn {
-      padding: 0.25rem 0.48rem;
-      border-radius: 0.5rem;
-      font-size: 0.72rem;
-      font-weight: 800;
+      padding: 0.48rem 0.68rem;
+      border-radius: 0.65rem;
+      font-size: 0.82rem;
+      font-weight: 900;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.1);
     }
 
     /* =====================================================================
@@ -692,13 +708,13 @@
     <!-- Top Bar Kontrol -->
     <header class="tv-topbar">
       <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
-        <button id="hostBackBtn" type="button" class="chip-btn" style="background:#334155; color:#f8fafc;">
+        <button id="hostBackBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a;">
           ← Keluar
         </button>
 
-        <div style="display:flex; align-items:center; gap:0.45rem; background:#0f172a; border:1px solid #475569; padding:0.3rem 0.65rem; border-radius:0.75rem;">
-          <span style="font-size:0.72rem; font-weight:800; color:#94a3b8;">KODE RUANG:</span>
-          <span id="hostRoomCodeDisplay" style="font-size:1.05rem; font-weight:900; color:#38bdf8; letter-spacing:0.15em;">----</span>
+        <div style="display:flex; align-items:center; gap:0.45rem; background:#eff6ff; border:2px solid #93c5fd; padding:0.3rem 0.7rem; border-radius:0.75rem;">
+          <span style="font-size:0.75rem; font-weight:800; color:#1e40af;">KODE RUANG:</span>
+          <span id="hostRoomCodeDisplay" style="font-size:1.12rem; font-weight:900; color:#1d4ed8; letter-spacing:0.15em;">----</span>
         </div>
 
         <button id="openHotspotModalBtn" type="button" class="chip-btn" style="background:#2563eb; color:#ffffff;">
@@ -707,35 +723,37 @@
       </div>
 
       <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-        <span style="font-size:0.72rem; color:#94a3b8; font-weight:700;">Shortcut: [Spasi] Buka • [R] Reset</span>
+        <span style="font-size:0.75rem; color:#475569; font-weight:800;">Shortcut: [Spasi] Buka • [R] Reset</span>
         <button id="testSoundBtn" type="button" class="chip-btn" style="background:#f59e0b; color:#0f172a;">
           🔔 Tes Bel
         </button>
-        <button id="toggleSoundBtn" type="button" class="chip-btn" style="background:#334155; color:#f8fafc;">
+        <button id="toggleSoundBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a;">
           <span id="soundIcon">🔊</span>
           <span id="soundLabel">Suara Aktif</span>
         </button>
       </div>
     </header>
 
-    <!-- Area Utama 2 Kolom (Panggung Bel + Papan Skor Tetap) -->
+    <!-- Area Utama 2 Kolom (Kolom Kiri Bel + Kolom Kanan Papan Skor Lebih Besar) -->
     <div class="tv-main-grid">
       <!-- KOLOM KIRI: PANGGUNG BEL & QR MINI -->
       <div id="tvStageContainer" class="tv-stage">
         <!-- Mini QR di Pojok Kanan Atas Panggung -->
-        <div style="position:absolute; top:0.65rem; right:0.65rem; background:#ffffff; padding:5px; border-radius:0.65rem; border:2px solid #cbd5e1; cursor:pointer; text-align:center;" title="Klik untuk memperbesar QR Code">
+        <div style="position:absolute; top:0.55rem; right:0.55rem; background:#ffffff; padding:4px; border-radius:0.65rem; border:2px solid #93c5fd; cursor:pointer; text-align:center; box-shadow:var(--shadow-sm);" title="Klik untuk memperbesar QR Code">
           <div id="inlineQrCanvas"></div>
-          <div style="font-size:0.6rem; font-weight:900; color:#0f172a; margin-top:2px;">SCAN HP</div>
+          <div style="font-size:0.58rem; font-weight:900; color:#1e3a8a; margin-top:2px;">SCAN HP</div>
         </div>
 
         <!-- STATE 1: TERKUNCI -->
-        <div id="stageLocked" class="animate-pop" style="max-width:420px; width:100%;">
-          <div style="font-size:3rem; margin-bottom:0.35rem;">🔒</div>
-          <h2 style="font-size:1.45rem; font-weight:900;">Bel Terkunci (Siap-Siap)</h2>
-          <p style="font-size:0.84rem; color:#cbd5e1; margin-top:0.25rem;">
+        <div id="stageLocked" class="animate-pop" style="max-width:440px; width:100%; padding-top:0.5rem;">
+          <div style="font-size:4rem; margin-bottom:0.35rem;">🔒</div>
+          <h2 style="font-size:clamp(1.75rem, 2.4vw, 2.35rem); font-weight:900; color:#0f172a; line-height:1.15;">
+            Bel Terkunci (Siap-Siap)
+          </h2>
+          <p style="font-size:1.05rem; color:#334155; margin-top:0.45rem; font-weight:600; line-height:1.45;">
             Bacakan soal terlebih dahulu, lalu tekan tombol hijau di bawah (atau tombol <strong>Spasi</strong>) untuk membuka bel selama 30 detik.
           </p>
-          <button id="hostOpenBuzzerBtn" type="button" class="btn-primary" style="background:#10b981; color:#052e16; font-size:1.05rem; padding:0.95rem 1.25rem; margin-top:1rem;">
+          <button id="hostOpenBuzzerBtn" type="button" class="btn-primary" style="background:#10b981; color:#ffffff; font-size:1.22rem; padding:1.1rem 1.4rem; margin-top:1.15rem; box-shadow:0 10px 22px rgba(16, 185, 129, 0.32);">
             <span>🟢</span>
             <span>BUKA BEL (30 DETIK)</span>
           </button>
@@ -743,80 +761,99 @@
 
         <!-- STATE 2: BEL TERBUKA (TIMER 30 DETIK BERJALAN) -->
         <div id="stageOpen" class="hidden animate-pop" style="max-width:440px; width:100%;">
-          <div class="pulse-ring" style="width:76px; height:76px; border-radius:999px; background:#10b981; color:#052e16; display:flex; align-items:center; justify-content:center; font-size:2.3rem; margin:0 auto 0.55rem;">
+          <div class="pulse-ring" style="width:88px; height:88px; border-radius:999px; background:#ffffff; color:#059669; display:flex; align-items:center; justify-content:center; font-size:2.75rem; margin:0 auto 0.55rem;">
             🔔
           </div>
-          <h2 style="font-size:1.6rem; font-weight:900; color:#a7f3d0;">BEL TERBUKA!</h2>
-          <p style="font-size:0.85rem; color:#d1fae5; margin-top:0.15rem;">Silakan regu menekan bel di HP masing-masing!</p>
+          <h2 style="font-size:clamp(1.9rem, 2.7vw, 2.55rem); font-weight:900; color:#ffffff; line-height:1.1;">
+            BEL TERBUKA!
+          </h2>
+          <p style="font-size:1.05rem; color:#ecfdf5; margin-top:0.25rem; font-weight:700;">
+            Silakan regu menekan bel di HP masing-masing!
+          </p>
 
           <!-- Timer 30 Detik -->
-          <div style="margin:0.85rem auto; background:rgba(0,0,0,0.28); border:1px solid rgba(167,243,208,0.4); border-radius:1rem; padding:0.65rem 1rem;">
-            <div style="font-size:0.75rem; font-weight:800; color:#a7f3d0; text-transform:uppercase;">Sisa Waktu Rebutan</div>
-            <div id="hostTimerSeconds" style="font-size:2.35rem; font-weight:900; color:#ffffff; line-height:1.1; margin:0.15rem 0;">30</div>
-            <div style="width:100%; height:0.55rem; background:rgba(255,255,255,0.2); border-radius:999px; overflow:hidden; margin-top:0.35rem;">
-              <div id="hostTimerBar" style="height:100%; width:100%; background:#34d399; transition:width 0.3s linear;"></div>
+          <div style="margin:0.9rem auto; background:rgba(0,0,0,0.22); border:2px solid rgba(255,255,255,0.45); border-radius:1.1rem; padding:0.75rem 1.1rem;">
+            <div style="font-size:0.88rem; font-weight:900; color:#fef08a; text-transform:uppercase; letter-spacing:0.04em;">
+              Sisa Waktu Rebutan
+            </div>
+            <div id="hostTimerSeconds" style="font-size:3.3rem; font-weight:900; color:#ffffff; line-height:1.05; margin:0.15rem 0;">
+              30
+            </div>
+            <div style="width:100%; height:0.65rem; background:rgba(255,255,255,0.25); border-radius:999px; overflow:hidden; margin-top:0.4rem;">
+              <div id="hostTimerBar" style="height:100%; width:100%; background:#fef08a; transition:width 0.3s linear;"></div>
             </div>
           </div>
 
-          <button id="hostCancelOpenBtn" type="button" class="chip-btn" style="background:rgba(255,255,255,0.16); color:#ffffff; padding:0.5rem 0.95rem;">
+          <button id="hostCancelOpenBtn" type="button" class="chip-btn" style="background:rgba(255,255,255,0.22); color:#ffffff; padding:0.6rem 1.15rem; font-size:0.92rem;">
             🔒 Kunci Kembali Bel
           </button>
         </div>
 
         <!-- STATE 3: PEMENANG MENEKAN BEL -->
         <div id="stageBuzzed" class="hidden animate-pop" style="max-width:480px; width:100%;">
-          <span class="pill-tag" style="background:#fef3c7; color:#78350f;">🏆 TERCEPAT MENEKAN BEL</span>
-          <div id="winnerBadgeBox" style="margin:0.55rem auto; padding:0.75rem 1rem; border-radius:1rem; background:#fbbf24; color:#0f172a; box-shadow:0 10px 25px rgba(251,191,36,0.3);">
-            <div id="winnerTeamName" style="font-size:1.55rem; font-weight:900; line-height:1.15;">Nama Regu</div>
-            <div id="winnerTimeText" style="font-size:0.78rem; font-weight:800; margin-top:0.2rem; opacity:0.85;">Menjawab pertama kali</div>
+          <span class="pill-tag" style="background:#fef3c7; color:#78350f; font-size:0.88rem; padding:0.35rem 0.9rem;">
+            🏆 TERCEPAT MENEKAN BEL
+          </span>
+          <div id="winnerBadgeBox" style="margin:0.6rem auto; padding:0.85rem 1.1rem; border-radius:1.1rem; background:#fbbf24; color:#0f172a; box-shadow:0 12px 28px rgba(0,0,0,0.22);">
+            <div id="winnerTeamName" style="font-size:clamp(1.9rem, 2.8vw, 2.75rem); font-weight:900; line-height:1.12;">
+              Nama Regu
+            </div>
+            <div id="winnerTimeText" style="font-size:0.98rem; font-weight:800; margin-top:0.25rem; opacity:0.9;">
+              Menjawab pertama kali
+            </div>
           </div>
 
           <!-- Tombol Nilai Cepat Pemenang -->
-          <div style="display:flex; justify-content:center; gap:0.45rem; flex-wrap:wrap; margin-top:0.55rem;">
-            <button id="winnerAdd100Btn" type="button" class="chip-btn" style="background:#10b981; color:#052e16;">
-              ✅ Benar (+100)
+          <div style="display:flex; justify-content:center; gap:0.45rem; flex-wrap:wrap; margin-top:0.65rem;">
+            <button id="winnerAdd100Btn" type="button" class="chip-btn" style="background:#10b981; color:#ffffff; font-size:0.9rem; padding:0.55rem 0.85rem;">
+              ✅ Benar +100
             </button>
-            <button id="winnerSub50Btn" type="button" class="chip-btn" style="background:#f43f5e; color:#ffffff;">
-              ❌ Salah (-50)
+            <button id="winnerSub50Btn" type="button" class="chip-btn" style="background:#f43f5e; color:#ffffff; font-size:0.9rem; padding:0.55rem 0.85rem;">
+              ❌ Salah -50
             </button>
-            <button id="hostResetBuzzerBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a;">
-              🔄 Reset Bel (R)
+            <button id="winnerZeroBtn" type="button" class="chip-btn" style="background:#f59e0b; color:#0f172a; font-size:0.9rem; padding:0.55rem 0.85rem;">
+              ⚪ Salah +0
+            </button>
+            <button id="hostResetBuzzerBtn" type="button" class="chip-btn" style="background:#ffffff; color:#0f172a; font-size:0.9rem; padding:0.55rem 0.85rem;">
+              🔄 Reset (R)
             </button>
           </div>
 
           <!-- Daftar Penekan Berikutnya (Horizontal Ringkas) -->
-          <div id="runnerUpContainer" class="hidden" style="margin-top:0.7rem; background:rgba(15,23,42,0.55); border:1px solid rgba(255,255,255,0.15); border-radius:0.85rem; padding:0.45rem 0.65rem;">
-            <div style="font-size:0.68rem; font-weight:800; color:#cbd5e1; margin-bottom:0.3rem;">URUTAN PENEKAN BERIKUTNYA:</div>
+          <div id="runnerUpContainer" class="hidden" style="margin-top:0.75rem; background:rgba(15,23,42,0.35); border:1px solid rgba(255,255,255,0.28); border-radius:0.85rem; padding:0.5rem 0.7rem;">
+            <div style="font-size:0.78rem; font-weight:800; color:#e0e7ff; margin-bottom:0.3rem;">URUTAN PENEKAN BERIKUTNYA:</div>
             <div id="runnerUpList" style="display:flex; gap:0.4rem; justify-content:center; flex-wrap:wrap;"></div>
           </div>
         </div>
 
         <!-- STATE 4: WAKTU HABIS (30 DETIK) -->
-        <div id="stageTimeout" class="hidden animate-pop" style="max-width:420px; width:100%;">
-          <div style="font-size:2.8rem; margin-bottom:0.3rem;">⏰</div>
-          <h2 style="font-size:1.5rem; font-weight:900; color:#fecdd3;">WAKTU HABIS! (30 Detik)</h2>
-          <p style="font-size:0.84rem; color:#ffe4e6; margin-top:0.25rem;">
+        <div id="stageTimeout" class="hidden animate-pop" style="max-width:440px; width:100%;">
+          <div style="font-size:3.6rem; margin-bottom:0.3rem;">⏰</div>
+          <h2 style="font-size:clamp(1.85rem, 2.5vw, 2.4rem); font-weight:900; color:#ffffff; line-height:1.15;">
+            WAKTU HABIS! (30 Detik)
+          </h2>
+          <p style="font-size:1.05rem; color:#ffe4e6; margin-top:0.3rem; font-weight:600;">
             Tidak ada regu yang menekan bel dalam batas waktu 30 detik.
           </p>
-          <div style="display:flex; justify-content:center; gap:0.55rem; margin-top:0.95rem; flex-wrap:wrap;">
-            <button id="timeoutReopenBtn" type="button" class="chip-btn" style="background:#10b981; color:#052e16; padding:0.65rem 1rem;">
+          <div style="display:flex; justify-content:center; gap:0.6rem; margin-top:1.05rem; flex-wrap:wrap;">
+            <button id="timeoutReopenBtn" type="button" class="chip-btn" style="background:#10b981; color:#ffffff; padding:0.75rem 1.2rem; font-size:1rem;">
               🟢 Buka Bel Lagi
             </button>
-            <button id="timeoutResetBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a; padding:0.65rem 1rem;">
+            <button id="timeoutResetBtn" type="button" class="chip-btn" style="background:#ffffff; color:#0f172a; padding:0.75rem 1.2rem; font-size:1rem;">
               🔒 Kunci Bel
             </button>
           </div>
         </div>
       </div>
 
-      <!-- KOLOM KANAN: PAPAN SKOR (POSISI REGU TETAP / TIDAK BERUBAH) -->
+      <!-- KOLOM KANAN: PAPAN SKOR BESAR (5 REGU MEMENUHI LAYAR KANAN, POSISI TETAP) -->
       <aside class="tv-scoreboard-panel">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.55rem; flex-shrink:0;">
           <div>
-            <h3 style="font-size:0.95rem; font-weight:900; color:#f8fafc;">Papan Skor Regu</h3>
-            <p style="font-size:0.7rem; color:#94a3b8;">Posisi regu terkunci tetap sesuai urutan masuk</p>
+            <h3 style="font-size:1.2rem; font-weight:900; color:#0f172a;">Papan Skor Regu</h3>
+            <p style="font-size:0.78rem; color:#475569; font-weight:700;">Posisi regu terkunci tetap sesuai urutan masuk</p>
           </div>
-          <button id="resetAllScoresBtn" type="button" class="chip-btn" style="background:#334155; color:#cbd5e1; font-size:0.72rem; padding:0.35rem 0.6rem;">
+          <button id="resetAllScoresBtn" type="button" class="chip-btn" style="background:#e2e8f0; color:#0f172a; font-size:0.78rem; padding:0.42rem 0.75rem;">
             Reset Skor
           </button>
         </div>
@@ -1646,7 +1683,7 @@
       const inlineQr = document.getElementById('inlineQrCanvas');
       const size = isHostQrZoomed ? 300 : 215;
       if (modalQr) OfflineQR.renderToCanvas(modalQr, offlineNet.shareUrl, size);
-      if (inlineQr) OfflineQR.renderToCanvas(inlineQr, offlineNet.shareUrl, 105);
+      if (inlineQr) OfflineQR.renderToCanvas(inlineQr, offlineNet.shareUrl, 90);
     }
 
     function extractRoomCodeFromScannedText(rawText) {
@@ -1970,6 +2007,13 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()
       team.score += delta;
       renderHostState();
       broadcastHostState();
+      if (delta > 0) {
+        showToast(`${team.teamName}: Benar (+${delta})`, 'success');
+      } else if (delta < 0) {
+        showToast(`${team.teamName}: Salah (${delta})`, 'error');
+      } else {
+        showToast(`${team.teamName}: Salah (+0)`, 'info');
+      }
     }
 
     function resetAllScores() {
@@ -2041,8 +2085,9 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()
       const grid = document.getElementById('scoreboardGrid');
       if (hostRoomState.teams.length === 0) {
         grid.innerHTML = `
-          <div style="grid-column:1/-1; text-align:center; padding:1.5rem 0.75rem; color:#94a3b8; font-size:0.82rem; border:1px dashed #475569; border-radius:0.9rem;">
-            Belum ada regu yang bergabung.<br/>Klik <strong>📡 QR & Hubungkan HP</strong> agar peserta scan QR dari HP.
+          <div style="grid-column:1/-1; grid-row:1/-1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:1.5rem 1rem; color:#475569; font-size:1rem; font-weight:700; border:2px dashed #93c5fd; background:#f8fafc; border-radius:1rem;">
+            Belum ada regu yang bergabung.<br/>
+            <span style="font-size:0.88rem; font-weight:600; margin-top:0.35rem;">Klik <strong>📡 QR & Hubungkan HP</strong> agar 5 regu peserta scan QR dari HP.</span>
           </div>
         `;
         return;
@@ -2053,19 +2098,22 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()
         const hex = (team.teamColor && team.teamColor.hex) || '#3b82f6';
         return `
           <div class="team-score-card ${isWin ? 'is-winner' : ''}">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.4rem;">
-              <div style="display:flex; align-items:center; gap:0.4rem; min-width:0;">
-                <span style="width:10px; height:10px; border-radius:99px; background:${hex}; flex-shrink:0;"></span>
-                <span style="font-size:0.7rem; font-weight:800; color:#94a3b8;">#${idx + 1}</span>
-                <span class="team-name-compact" title="${team.teamName}">${team.teamName}</span>
-              </div>
-              <span style="font-size:1.05rem; font-weight:900; color:${isWin ? '#fbbf24' : '#38bdf8'};">${team.score}</span>
+            <div style="display:flex; align-items:center; gap:0.6rem; min-width:0; flex:1 1 200px;">
+              <span style="width:16px; height:16px; border-radius:99px; background:${hex}; flex-shrink:0; box-shadow:0 0 0 2px #ffffff;"></span>
+              <span style="font-size:0.95rem; font-weight:900; color:#64748b; flex-shrink:0;">#${idx + 1}</span>
+              <span class="team-name-compact" title="${team.teamName}">${team.teamName}</span>
             </div>
 
-            <div style="display:flex; align-items:center; gap:0.3rem; justify-content:flex-end;">
-              <button type="button" onclick="updateTeamScore('${team.teamId}', 100)" class="mini-score-btn" style="background:#059669; color:#ffffff;">+100</button>
-              <button type="button" onclick="updateTeamScore('${team.teamId}', 50)" class="mini-score-btn" style="background:#2563eb; color:#ffffff;">+50</button>
-              <button type="button" onclick="updateTeamScore('${team.teamId}', -50)" class="mini-score-btn" style="background:#e11d48; color:#ffffff;">-50</button>
+            <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap; justify-content:flex-end;">
+              <span style="font-size:clamp(1.6rem, 2.5vw, 2.25rem); font-weight:900; color:${isWin ? '#b45309' : '#1d4ed8'}; min-width:68px; text-align:right; line-height:1;">
+                ${team.score}
+              </span>
+
+              <div style="display:flex; align-items:center; gap:0.35rem;">
+                <button type="button" onclick="updateTeamScore('${team.teamId}', 100)" class="mini-score-btn" style="background:#059669; color:#ffffff;">Benar +100</button>
+                <button type="button" onclick="updateTeamScore('${team.teamId}', -50)" class="mini-score-btn" style="background:#e11d48; color:#ffffff;">Salah -50</button>
+                <button type="button" onclick="updateTeamScore('${team.teamId}', 0)" class="mini-score-btn" style="background:#64748b; color:#ffffff;">Salah +0</button>
+              </div>
             </div>
           </div>
         `;
@@ -2476,6 +2524,13 @@ socketserver.ThreadingTCPServer(('0.0.0.0', 8080), Handler).serve_forever()
       bindClick('winnerSub50Btn', () => {
         if (hostWinnerTeamId) {
           updateTeamScore(hostWinnerTeamId, -50);
+          hostResetBuzzer();
+        }
+      });
+
+      bindClick('winnerZeroBtn', () => {
+        if (hostWinnerTeamId) {
+          updateTeamScore(hostWinnerTeamId, 0);
           hostResetBuzzer();
         }
       });
